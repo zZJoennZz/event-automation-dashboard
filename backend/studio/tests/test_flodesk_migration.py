@@ -47,7 +47,7 @@ class FlodeskMigrationTests(TransactionTestCase):
             self.assertTrue(new.get_model("studio", "AuditEntry").objects.filter(
                 object_id=ids[0],action="draft.provider_retired").exists())
         finally:
-            MigrationExecutor(connection).migrate([("studio","0004_email_subject")])
+            MigrationExecutor(connection).migrate([("studio","0005_chatgpt_connection")])
 
     def test_subject_upgrade_revokes_approval_without_changing_history(self):
         before = ("studio","0003_flodesk_channel")
@@ -79,4 +79,4 @@ class FlodeskMigrationTests(TransactionTestCase):
             self.assertEqual(saved.payload_hash,"b"*64)
             self.assertEqual(new.get_model("studio","Draft").objects.get(pk=history.pk).content,"Historical content")
         finally:
-            MigrationExecutor(connection).migrate([after])
+            MigrationExecutor(connection).migrate([("studio","0005_chatgpt_connection")])

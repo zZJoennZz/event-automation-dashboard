@@ -31,6 +31,10 @@ All paths start with /api/. JSON only for write requests; session login requires
 | GET, POST brands/:brand/events/ | List/create event (brand immutable) |
 | GET, PUT events/:uuid/ | Read/edit whole event; PUT requires expected_version |
 | POST events/:uuid/archive/ | Soft archive, requires expected_version |
+| POST events/:uuid/email-ai/ | Owner-only AI Flodesk draft creation: expected_event_version, provider, model |
+| GET brands/:brand/ai/ | Current owner connection flags and account label only |
+| POST brands/:brand/ai/models/ | Owner-only authorized model list (empty JSON body) |
+| POST brands/:brand/ai/disconnect/ | Owner-only local disconnect and attempted remote revocation |
 | POST events/:uuid/generate/ | expected_event_version + channels array |
 | GET brands/:brand/drafts/ | List current and historical non-archived event drafts |
 | GET, PUT drafts/:uuid/ | Read/revise: expected_version, content, scheduled_at (ISO timezone-aware or null), email_subject (required for Flodesk only) |
@@ -47,7 +51,7 @@ Event body: name, date (YYYY-MM-DD), start/end (same-day local times), location,
 ## Approval and execution
 
 - Event changes increment its version and supersede/revoke outstanding drafts. Archived events preserve audit/history; executed events cannot be archived.
-- Draft generation is deterministic, not OpenAI. One active draft per event version and channel is enforced by PostgreSQL. Rejected proposals can be regenerated; old executed/rejected/superseded history is retained.
+- Bulk draft generation remains deterministic. A separate owner-only AI email endpoint supports opt-in local ChatGPT plan usage or explicit paid API generation. One active draft per event version and channel is enforced by PostgreSQL. Rejected proposals can be regenerated; old executed/rejected/superseded history is retained.
 - Approval is granted only to an authenticated human role with access to the exact brand/channel. The service records a canonical snapshot of destination, content (including Flodesk subject), schedule, event details and versions, SHA-256 digest, reviewer identity and timestamp. Snapshot and receipt are not writable through the API.
 - Revision increments draft version and revokes the old approval. Rejection, revision request and explicit revocation cannot execute. Luma listing content is derived from the event and cannot be separately changed.
 - Execution requires current draft/event version, active receipt, current matching reviewer membership generation and authority (role changes/regrant require reapproval), matching digest, permitted executor role, and due schedule. Marketing execution waits for the current Luma version. The service uses PostgreSQL row locks (event then draft) in transactions, with unique execution constraints. Concurrent requests produce one execution receipt; no external network calls are performed.
@@ -57,8 +61,10 @@ Event body: name, date (YYYY-MM-DD), start/end (same-day local times), location,
 
 Native local development binds both Django and PostgreSQL to loopback; configuration is read from the root .env with environment variable precedence. Production should use private backend networking, enforce TLS and restrict traffic to the trusted Next.js proxy. Set `DJANGO_DEBUG=false`, a high-entropy secret, explicitly allowed hosts and the HTTPS origin(s) for CSRF, and a PostgreSQL connection with TLS (prefer `sslmode=verify-full`). If a trusted TLS ingress fronts Next.js and the Django backend is private, set `BACKEND_PROXY_HTTPS=true` on Next.js and `DJANGO_TRUST_PROXY=true` only on that Django instance. Do not expose that backend directly or trust client-supplied forwarding headers. The proxy strips redirects, no-store caches API responses, forwards only required cookie/CSRF headers, and uses a server-only backend URL. Production authentication needs MFA/SSO, edge traffic rate limits, observability, credential rotation, password resets and account lifecycle procedures before live use.
 
-Do not store real customer information in the demo, or provider secrets in the frontend/public repository. Live Luma and OpenAI integration, Flodesk write operations, Celery, Redis, external publication/outbox, webhook verification, real guest data, reconciliation and the full marketing dashboard migration are future work. The present engine is intentionally **simulation-only** at the code and database level.
+Do not store real customer information in the demo, or provider secrets in the frontend/public repository. Live Luma integration, unattended AI automation, Flodesk write operations, Celery, Redis, external publication/outbox, webhook verification, real guest data, reconciliation and the full marketing dashboard migration are future work. The present engine is intentionally **simulation-only** at the code and database level.
 
 The Flodesk channel replaces the legacy email provider. Migration 0003 supersedes unfinished legacy drafts and revokes their approval receipts while preserving executed/rejected history and immutable prior payload hashes. Migration 0004 separates the subject and body for unfinished Flodesk drafts and requires a fresh approval. Flodesk supports only a read-only owner-initiated credential check. Email generation is local and draft-only; the execute endpoint rejects Flodesk even when approved. Manual Flodesk actions cannot be blocked by this dashboard.
 
 Meta checks use fixed HTTPS Graph API GETs with a Page-scoped token (and optional read-only User token for the linked Instagram field), bounded responses and timeouts, no redirects and sanitized errors. A check does not prove publishing permission. The API returns no tokens. Existing approval and simulation-only execution behavior is unchanged. See [setup](meta-setup.md).
+
+See [ChatGPT setup](chatgpt-setup.md). The local authorization CLI requires owner credentials, verifies OAuth PKCE/state/nonce and signed identity, encrypts tokens, separates saved registrations and serializes refresh. Inference runs outside event locks; the service rechecks membership generation, event version, matching active connection and duplicate state before saving pending subject/body. No AI provider can approve or publish. No automatic billed fallback.

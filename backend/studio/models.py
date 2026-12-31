@@ -80,6 +80,7 @@ class Draft(models.Model):
     event_version = models.PositiveIntegerField()
     channel = models.CharField(max_length=30, choices=Channel.choices)
     title = models.CharField(max_length=250)
+    generation_source = models.CharField(max_length=20, default="template")
     email_subject = models.CharField(max_length=250, blank=True, default="")
     content = models.TextField(max_length=30000)
     scheduled_at = models.DateTimeField(null=True, blank=True)
@@ -152,3 +153,22 @@ class LoginAttempt(models.Model):
     key = models.CharField(max_length=64, primary_key=True)
     window_start = models.DateTimeField()
     count = models.PositiveIntegerField(default=0)
+
+class ChatGPTConnection(models.Model):
+    """Personal OAuth grant scoped to the owner's exact brand membership."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    membership = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="chatgpt_connections")
+    membership_generation = models.UUIDField()
+    client_id = models.CharField(max_length=200)
+    subject = models.CharField(max_length=255)
+    email = models.CharField(max_length=254, blank=True)
+    host_id = models.CharField(max_length=100)
+    encrypted_credentials = models.TextField(blank=True)
+    active = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["membership","client_id"],name="unique_chatgpt_registration"),
+            models.UniqueConstraint(fields=["membership"],condition=Q(active=True),name="one_active_chatgpt_connection"),
+        ]

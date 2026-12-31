@@ -4,7 +4,7 @@ Internal event and marketing workspace for Himaya Garden, The Edible Arts Lab an
 
 The authenticated workspace uses Django REST Framework, PostgreSQL, session authentication, brand permissions and version-specific human approval. The original local sample dashboard remains at **/demo**.
 
-**No external publication is possible in this release.** Flodesk and Meta support read-only credential checks; OpenAI, Luma and other live integrations remain disconnected. Draft generation uses templates; non-email execution creates a local simulation receipt. Flodesk is draft-only. Browser demo data is not imported into PostgreSQL.
+**No external publication is possible in this release.** Flodesk and Meta support read-only credential checks; Luma and other live integrations remain disconnected. Email generation supports templates and an opt-in local ChatGPT plan or explicitly billed API pilot; non-email execution creates a local simulation receipt. Flodesk is draft-only. Browser demo data is not imported into PostgreSQL.
 
 ## Quick start (native Windows installation)
 
@@ -116,7 +116,7 @@ Do not commit your key, use a NEXT_PUBLIC variable, or enter it in the dashboard
 
 Select an event and click **Generate email draft**. The backend saves a separate subject and plain-text body in PostgreSQL. Edit both, save a revision, and have an authorized human approve the current version. Approved content can be copied into Flodesk manually. The public [Flodesk API documentation](https://developers.flodesk.com/) does not document creating arbitrary broadcast campaign drafts, so drafts are stored in Experience Studio, not in Flodesk itself. No email send, subscriber write, workflow enrollment, or automatic scheduling is enabled; manual actions in Flodesk itself are outside the approval engine.
 
-The future AI slot is the server-owned `EmailComposer` interface in `backend/studio/email_composer.py`. Currently it uses a deterministic template and requires no model credentials; a later adapter should return only validated subject/body and must not access provider credentials or publish.
+The server-owned `EmailComposer` supports deterministic templates and authorized ChatGPT plan or explicit paid API generation. See [ChatGPT setup](docs/chatgpt-setup.md) for the local OAuth pilot, encrypted credentials, migration, account/model selection, and limitations. Generation remains draft-only.
 
 ## Meta (Facebook and Instagram)
 

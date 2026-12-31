@@ -25,7 +25,7 @@ async function relay(req:NextRequest,ctx:Context){
       body=await req.text();
       if(new TextEncoder().encode(body).byteLength>262144)return NextResponse.json({detail:"Request too large."},{status:413});
     }
-    const result=await fetch(upstream,{method:req.method,headers,body,redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(15000)});
+    const result=await fetch(upstream,{method:req.method,headers,body,redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(path.length===3&&path[0]==="events"&&path[2]==="email-ai"?150000:25000)});
     // Never forward redirects to private addresses.
     if(result.status>=300&&result.status<400)return NextResponse.json({detail:"Backend redirect. Check HTTPS and host configuration."},{status:502});
     const output=new Headers({"Cache-Control":"no-store","Content-Type":result.headers.get("content-type")||"application/json"});
