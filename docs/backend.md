@@ -12,6 +12,7 @@ Django 5.2 / Django REST Framework / PostgreSQL. Next.js uses a server-only same
 | Generate/revise drafts | Yes | Yes | Yes | Yes |
 | Approve/execute Luma | Yes | No | No | No |
 | Approve marketing / simulate non-email execution | Yes | Yes | No | No |
+| Test Meta account identities (read only) | Yes | No | No | No |
 | Test Flodesk credentials (read only) | Yes | No | No | No |
 | View audit feed | Yes | Yes | No | No |
 
@@ -35,6 +36,8 @@ All paths start with /api/. JSON only for write requests; session login requires
 | GET, PUT drafts/:uuid/ | Read/revise: expected_version, content, scheduled_at (ISO timezone-aware or null), email_subject (required for Flodesk only) |
 | POST drafts/:uuid/review/ | expected_version, decision (approve/request_revision/reject/revoke), optional feedback |
 | POST drafts/:uuid/execute/ | expected_version; creates a local simulation receipt; Flodesk returns 409 |
+| GET brands/:brand/meta/ | Brand-scoped configuration flags only |
+| POST brands/:brand/meta/check/ | Owner-only read-only Meta identity check; empty JSON body, rate-limited |
 | GET brands/:brand/flodesk/ | Brand-scoped configuration status only |
 | POST brands/:brand/flodesk/check/ | Owner-only read-only connection test; empty JSON body, rate-limited |
 | GET brands/:brand/audit/ | Owner/reviewer-only activity feed |
@@ -57,3 +60,5 @@ Native local development binds both Django and PostgreSQL to loopback; configura
 Do not store real customer information in the demo, or provider secrets in the frontend/public repository. Live Luma and OpenAI integration, Flodesk write operations, Celery, Redis, external publication/outbox, webhook verification, real guest data, reconciliation and the full marketing dashboard migration are future work. The present engine is intentionally **simulation-only** at the code and database level.
 
 The Flodesk channel replaces the legacy email provider. Migration 0003 supersedes unfinished legacy drafts and revokes their approval receipts while preserving executed/rejected history and immutable prior payload hashes. Migration 0004 separates the subject and body for unfinished Flodesk drafts and requires a fresh approval. Flodesk supports only a read-only owner-initiated credential check. Email generation is local and draft-only; the execute endpoint rejects Flodesk even when approved. Manual Flodesk actions cannot be blocked by this dashboard.
+
+Meta checks use fixed HTTPS Graph API GETs with a Page-scoped token (and optional read-only User token for the linked Instagram field), bounded responses and timeouts, no redirects and sanitized errors. A check does not prove publishing permission. The API returns no tokens. Existing approval and simulation-only execution behavior is unchanged. See [setup](meta-setup.md).
