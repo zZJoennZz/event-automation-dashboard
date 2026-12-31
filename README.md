@@ -1,46 +1,80 @@
-# Experience Studio — v0.1
+# Experience Studio — v0.2
 
-An internal event and marketing workspace prototype for Himaya Garden, The Edible Arts Lab and Living to Create with Odette.
+Internal event and marketing workspace for Himaya Garden, The Edible Arts Lab and Living to Create with Odette.
 
-**Safety:** this release is local-only. No accounts are connected, no AI model is called, no live events or campaigns are published, no emails are sent, and no real guest information should be entered. The simulated role selector is not authentication; browser storage and the activity feed are not production security controls.
+v0.2 adds a Django REST Framework backend, PostgreSQL, session authentication, brand membership permissions and a transactional, version-specific human approval engine. The default route is now the authenticated workspace. The original v0.1 dashboard (all local sample functionality) remains at **/demo**.
 
-## Run locally
+**No external publication is possible in this release.** OpenAI, Luma, Meta and other API integrations are not connected; server draft generation uses templates, and execution creates a strictly local simulation receipt. No migration of v0.1 browser demo data is performed.
 
-Requires Node.js 22.13+ and npm.
+## Quick start (Windows/macOS/Linux)
+
+Requirements: Docker Desktop with Compose, Node.js 22.13+ and npm. Clone or switch to this branch, then from the repository root:
+
+```bash
+# Windows PowerShell: Copy-Item .env.example .env
+# macOS/Linux: cp .env.example .env
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+Put the first generated value in `POSTGRES_PASSWORD` and the second in `DJANGO_SECRET_KEY` in **your local .env file**. Use hex for the database password so it is URL-safe. Do not share or commit these values.
+
+```bash
+docker compose up -d --build
+docker compose logs backend
+```
+
+The backend applies migrations, creates the three brand profiles, and listens on 127.0.0.1:8000. PostgreSQL stays on the private Compose network. Wait until the backend reports ready.
+
+Create a **normal team account**, entering its password privately at the prompt, and grant the brands it should access:
+
+```bash
+docker compose exec backend python manage.py create_studio_user odette
+docker compose exec backend python manage.py grant_brand odette himaya owner
+docker compose exec backend python manage.py grant_brand odette teal owner
+# Optional, only if authorized:
+docker compose exec backend python manage.py grant_brand odette living owner
+```
+
+For additional accounts, use the same create command and grant `reviewer`, `member`, or `agent` as appropriate. No accounts or passwords are seeded. No user, including a Django superuser, has implicit API access to all brands.
 
 ```bash
 npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. To verify the release:
+Open http://localhost:3000 and sign in. Visit http://localhost:3000/demo for the independent original prototype. The Next.js server proxies same-origin API traffic to Django (server-only `BACKEND_URL`).
+
+## Development without Docker
+
+Run a PostgreSQL 17 server locally and create a database/user with appropriate permissions. Set the environment variables in the shell that launches Django: `DJANGO_DEBUG=true`, generated `DJANGO_SECRET_KEY`, explicit `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` as shown in .env.example, and a valid `DATABASE_URL=postgresql://USER:URL_ENCODED_PASSWORD@127.0.0.1:5432/DB`. Django does not automatically load a .env file. In `backend/` create and activate a Python 3.12 venv, install `requirements.txt`, run `python manage.py migrate`, create a user and grant membership as above (without the Docker prefix), and run `python manage.py runserver 127.0.0.1:8000`. Then start Next.js at the root.
+
+## What to review
+
+1. Sign in as Odette and select an authorized brand.
+2. Create an event, generate Luma and marketing drafts, and open Approval Center.
+3. Approve the exact Luma version and simulate execution. Then approve a marketing draft and simulate execution. A future schedule cannot execute early.
+4. Revise a draft or edit the event and observe approval invalidation; review again. Revoke or reject a pending action.
+5. Sign in as a reviewer (marketing only), team member (drafts only), or agent (generation/revision only). Verify permissions and brand isolation. Role assignment is not editable in the browser.
+6. Review the server-side Activity feed as an owner/reviewer.
+
+`/demo` has the richer v0.1 UI (sample guests, marketing, agents, analytics, integration checklist) but is strictly local. Real guest management, agent configuration and analytics have not been migrated to the authenticated workspace yet. Never enter real secrets or guest personal data in the demo.
+
+## Verification
 
 ```bash
+docker compose exec backend python manage.py check
+docker compose exec backend python manage.py makemigrations --check --dry-run
+docker compose exec backend python manage.py test studio.tests
 npm test
 npm run typecheck
 npm run build
-npm start
 ```
 
-Next.js App Router, React, TypeScript, Tailwind CSS, source-owned shadcn/ui-style components (Button, Card and Input), Radix Slot and Lucide icons. No external credentials needed. Browser localStorage persists the demo; Settings can reset it. All sample contact addresses use example.invalid.
+Django's test runner creates a separate temporary PostgreSQL test database; the configured development DB role must be allowed to create databases. Do not run tests against production. Use `docker compose down` to stop the development stack; do not add `-v` unless you intend to delete the local database.
 
-## Review the end-to-end workflow
+See [backend API and permission contract](docs/backend.md) for endpoints, security and deployment limitations. See [integration readiness](docs/integrations.md) for future API setup.
 
-1. Select a brand, then Events → Create event. Use a template or enter a new experience.
-2. Save its draft, open Workflow, select Luma and marketing channels, and generate simulated drafts.
-3. Open Approval Center, review the listing, and approve as Owner. AI agents and team members cannot approve. Marketing reviewers cannot approve Luma listings.
-4. Click Simulate publish. The local event becomes simulated live; no API request is made.
-5. Review and approve the marketing drafts individually. Simulate publish only after the approved Luma event version is live and the optional scheduled time has arrived.
-6. Edit any approved draft to invalidate approval; edit event details to supersede old outstanding drafts. Request revision with notes or reject/revoke approval before execution.
+## Production deployment
 
-Other screens: agent instructions per brand, content schedule, sample guest CRUD and check-in, analytics, integration readiness checklist, demo activity and settings. Sample ticket sales and guest records are independent illustrative data, not a reconciled ticket ledger.
-
-## Integration setup
-
-See [Access checklist](docs/integrations.md) and [.env.example](.env.example). Never enter secrets into this public repository, the frontend, browser storage or chat. The placeholder environment variables are intentionally not consumed by this version.
-
-## Future backend
-
-The model in `lib/model.ts` is a pure mock workflow layer suitable for replacing with authenticated API calls. In a production Django REST backend, use PostgreSQL, transactional versioned approvals and an outbox/queue for execution, with Celery/Redis workers. Enforce brand membership, reviewer authorization, exact approved payload/schedule hashes and idempotency server-side. Separate AI draft generation from publishing credentials; verify provider webhooks and deduplicate deliveries. Publish only through explicitly enabled provider adapters after successful authorization. Add encrypted secret storage, secure audit logs, privacy controls, error/retry handling and real guest reconciliation.
-
-No server authentication, database, external APIs, background scheduler, real webhook intake, image generation, agent execution or seat planning is implemented in v0.1. The schedule is a manually executed local demonstration; configured agents are saved but do not control template-based generation. Do not deploy this prototype as a production operations system.
+The Compose stack and Django development server are for local development, not production. Before deployment, use a production WSGI/ASGI server, HTTPS ingress, managed PostgreSQL with TLS and backups, private Django networking, secrets manager, hardened settings and audit/log retention. Configure explicit hosts/origins and secure HTTPS proxy settings only with a trusted reverse proxy. Have the security configuration reviewed; add SSO/MFA or a password-reset policy, edge rate limits, monitoring, backup recovery and operational user management. No live publishing adapters are enabled.

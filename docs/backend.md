@@ -1,0 +1,54 @@
+# Backend contract — v0.2
+
+Django 5.2 / Django REST Framework / PostgreSQL. Next.js uses a server-only same-origin proxy in `app/api/[...path]/route.ts`. There is no browser-readable token in localStorage and no cross-origin API requirement. The frontend receives a Django masked CSRF token from a same-origin endpoint and keeps it in memory. The session cookie is HttpOnly, SameSite=Lax; both cookies and redirect/HSTS are hardened outside debug mode. Login and logout are explicitly CSRF-protected, including anonymous login. Passwords use Argon2 with Django validators. A PostgreSQL counter rate-limits login attempts per account and source connection, returning 429 with a generic message. Since proxy traffic shares a backend source IP, apply appropriate per-client limits at the trusted ingress; periodically run `manage.py prune_login_attempts` and `manage.py clearsessions`. No MFA, SSO, public signup or password reset workflow yet. The deployment administrator provisions accounts and grants/revokes memberships using CLI commands, never in the untrusted browser.
+
+## Permissions (per brand)
+
+| Action | Owner | Marketing reviewer | Team member | Agent |
+| --- | --- | --- | --- | --- |
+| Read brand's events/drafts | Yes | Yes | Yes | Yes |
+| Create/edit events | Yes | Yes | Yes | No |
+| Archive never-published events | Yes | No | No | No |
+| Generate/revise drafts | Yes | Yes | Yes | Yes |
+| Approve/execute Luma | Yes | No | No | No |
+| Approve/execute marketing | Yes | Yes | No | No |
+| View audit feed | Yes | Yes | No | No |
+
+A user can have different roles in different brands. All list/detail/action endpoints scope resources to memberships; cross-brand requests return 404. Mutations validate the role inside transactions. Even a superuser must have an explicit membership. The CLI is a privileged deployment administration interface, not an API. Grant/revoke staff access promptly when responsibilities change.
+
+## Endpoints
+
+All paths start with /api/. JSON only for write requests; session login requires the CSRF token and cookie obtained from GET /session/csrf/. The proxy normalizes trailing slashes. The API is paginated (50 per page) for lists.
+
+| Method + path | Purpose |
+| --- | --- |
+| GET session/csrf/ | Issue masked CSRF token |
+| POST session/login/ | username and password; rotate session/CSRF |
+| POST session/logout/ | Invalidate session |
+| GET me/ | Authenticated username and brand memberships |
+| GET, POST brands/:brand/events/ | List/create event (brand immutable) |
+| GET, PUT events/:uuid/ | Read/edit whole event; PUT requires expected_version |
+| POST events/:uuid/archive/ | Soft archive, requires expected_version |
+| POST events/:uuid/generate/ | expected_event_version + channels array |
+| GET brands/:brand/drafts/ | List current and historical non-archived event drafts |
+| GET, PUT drafts/:uuid/ | Read/revise: expected_version, content, scheduled_at (ISO timezone-aware or null) |
+| POST drafts/:uuid/review/ | expected_version, decision (approve/request_revision/reject/revoke), optional feedback |
+| POST drafts/:uuid/execute/ | expected_version; creates a local simulation receipt |
+| GET brands/:brand/audit/ | Owner/reviewer-only activity feed |
+
+Event body: name, date (YYYY-MM-DD), start/end (same-day local times), location, price (decimal string), capacity (positive integer), description. Unknown fields (including forged actor, status, approval or brand fields) are rejected on mutations. Status codes: 400 invalid input, 403 authentication/role/CSRF failure, 404 inaccessible resource, 409 stale version or invalid transition, 429 throttle.
+
+## Approval and execution
+
+- Event changes increment its version and supersede/revoke outstanding drafts. Archived events preserve audit/history; executed events cannot be archived.
+- Draft generation is deterministic, not OpenAI. One active draft per event version and channel is enforced by PostgreSQL. Rejected proposals can be regenerated; old executed/rejected/superseded history is retained.
+- Approval is granted only to an authenticated human role with access to the exact brand/channel. The service records a canonical snapshot of destination, content, schedule, event details and versions, SHA-256 digest, reviewer identity and timestamp. Snapshot and receipt are not writable through the API.
+- Revision increments draft version and revokes the old approval. Rejection, revision request and explicit revocation cannot execute. Luma listing content is derived from the event and cannot be separately changed.
+- Execution requires current draft/event version, active receipt, current matching reviewer membership generation and authority (role changes/regrant require reapproval), matching digest, permitted executor role, and due schedule. Marketing execution waits for the current Luma version. The service uses PostgreSQL row locks (event then draft) in transactions, with unique execution constraints. Concurrent requests produce one execution receipt; no external network calls are performed.
+- Activity is append-only through the API; database administrators remain trusted. No tamper-evident external archival or regulated retention policy is implemented.
+
+## Deployment notes
+
+The local dev Compose stack binds Django to loopback, with PostgreSQL on its private network. Production should use private backend networking, enforce TLS and restrict traffic to the trusted Next.js proxy. Set `DJANGO_DEBUG=false`, a high-entropy secret, explicitly allowed hosts and the HTTPS origin(s) for CSRF, and a PostgreSQL connection with TLS (prefer `sslmode=verify-full`). If a trusted TLS ingress fronts Next.js and the Django backend is private, set `BACKEND_PROXY_HTTPS=true` on Next.js and `DJANGO_TRUST_PROXY=true` only on that Django instance. Do not expose that backend directly or trust client-supplied forwarding headers. The proxy strips redirects, no-store caches API responses, forwards only required cookie/CSRF headers, and uses a server-only backend URL. Production authentication needs MFA/SSO, edge traffic rate limits, observability, credential rotation, password resets and account lifecycle procedures before live use.
+
+Do not store real customer information in the demo, or provider secrets in the frontend/public repository. Luma and OpenAI integration, Celery, Redis, external publication/outbox, webhook verification, real guest data, reconciliation and the full marketing dashboard migration are future work. The present engine is intentionally **simulation-only** at the code and database level.

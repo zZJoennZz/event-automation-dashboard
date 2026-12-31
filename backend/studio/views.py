@@ -1,0 +1,98 @@
+from django.db.models import F
+from django.shortcuts import get_object_or_404
+from rest_framework import status, generics
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from .models import Brand, AuditEntry
+from .serializers import (BrandSerializer,EventInput,EventEdit,EventSerializer,DraftSerializer,GenerateInput,
+                          RevisionInput,ReviewInput,VersionInput,ExecutionSerializer,AuditSerializer)
+from .services import (event_queryset,draft_queryset,create_event,edit_event,archive_event,generate,revise,review,execute)
+
+class NoStoreMixin:
+    def finalize_response(self,*args,**kwargs):
+        response=super().finalize_response(*args,**kwargs)
+        response["Cache-Control"]="no-store"
+        return response
+
+class Me(NoStoreMixin,APIView):
+    def get(self,request):
+        brands=Brand.objects.filter(memberships__user=request.user).annotate(role=F("memberships__role")).order_by("name")
+        return Response({"username":request.user.get_username(),"brands":BrandSerializer(brands,many=True).data})
+
+class Events(NoStoreMixin,generics.ListAPIView):
+    serializer_class=EventSerializer
+    def get_queryset(self):
+        return event_queryset(self.request.user).filter(brand_id=self.kwargs["brand"])
+    def get(self,request,brand):
+        get_object_or_404(Brand.objects.filter(memberships__user=request.user),pk=brand)
+        return super().get(request,brand=brand)
+    def post(self,request,brand):
+        b=get_object_or_404(Brand.objects.filter(memberships__user=request.user),pk=brand)
+        form=EventInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        event=create_event(request.user,b,form.validated_data)
+        return Response(EventSerializer(event).data,status=status.HTTP_201_CREATED)
+
+class EventDetail(NoStoreMixin,APIView):
+    def get(self,request,event_id):
+        event=get_object_or_404(event_queryset(request.user),pk=event_id)
+        return Response(EventSerializer(event).data)
+    def put(self,request,event_id):
+        form=EventEdit(data=request.data)
+        form.is_valid(raise_exception=True)
+        data=dict(form.validated_data)
+        expected=data.pop("expected_version")
+        event=edit_event(request.user,event_id,data,expected)
+        return Response(EventSerializer(event).data)
+
+class EventArchive(NoStoreMixin,APIView):
+    def post(self,request,event_id):
+        form=VersionInput(data=request.data);form.is_valid(raise_exception=True)
+        archive_event(request.user,event_id,form.validated_data["expected_version"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+class Generate(NoStoreMixin,APIView):
+    def post(self,request,event_id):
+        form=GenerateInput(data=request.data);form.is_valid(raise_exception=True)
+        data=form.validated_data
+        result=generate(request.user,event_id,data["channels"],data["expected_event_version"])
+        return Response(DraftSerializer(result,many=True).data,status=status.HTTP_201_CREATED)
+
+class Drafts(NoStoreMixin,generics.ListAPIView):
+    serializer_class=DraftSerializer
+    def get_queryset(self):
+        return draft_queryset(self.request.user).filter(event__brand_id=self.kwargs["brand"]).select_related("event","event__brand")
+    def get(self,request,brand):
+        get_object_or_404(Brand.objects.filter(memberships__user=request.user),pk=brand)
+        return super().get(request,brand=brand)
+
+class DraftDetail(NoStoreMixin,APIView):
+    def get(self,request,draft_id):
+        return Response(DraftSerializer(get_object_or_404(draft_queryset(request.user),pk=draft_id)).data)
+    def put(self,request,draft_id):
+        form=RevisionInput(data=request.data);form.is_valid(raise_exception=True)
+        data=form.validated_data
+        d=revise(request.user,draft_id,data["expected_version"],data["content"],data["scheduled_at"])
+        return Response(DraftSerializer(d).data)
+
+class Review(NoStoreMixin,APIView):
+    def post(self,request,draft_id):
+        form=ReviewInput(data=request.data);form.is_valid(raise_exception=True)
+        data=form.validated_data
+        d=review(request.user,draft_id,data["expected_version"],data["decision"],data["feedback"])
+        return Response(DraftSerializer(d).data)
+
+class Execute(NoStoreMixin,APIView):
+    def post(self,request,draft_id):
+        form=VersionInput(data=request.data);form.is_valid(raise_exception=True)
+        result=execute(request.user,draft_id,form.validated_data["expected_version"])
+        return Response(ExecutionSerializer(result).data,status=status.HTTP_201_CREATED)
+
+class Audit(NoStoreMixin,generics.ListAPIView):
+    serializer_class=AuditSerializer
+    def get_queryset(self):
+        return AuditEntry.objects.filter(brand_id=self.kwargs["brand"],brand__memberships__user=self.request.user,
+                                         brand__memberships__role__in=["owner","reviewer"])
+    def get(self,request,brand):
+        get_object_or_404(Brand.objects.filter(memberships__user=request.user,memberships__role__in=["owner","reviewer"]),pk=brand)
+        return super().get(request,brand=brand)
