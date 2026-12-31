@@ -1,10 +1,10 @@
-# Experience Studio — v0.2
+# Experience Studio — v0.3
 
 Internal event and marketing workspace for Himaya Garden, The Edible Arts Lab and Living to Create with Odette.
 
 The authenticated workspace uses Django REST Framework, PostgreSQL, session authentication, brand permissions and version-specific human approval. The original local sample dashboard remains at **/demo**.
 
-**No external publication is possible in this release.** OpenAI, Luma, Flodesk, Meta and other integrations are not connected. Draft generation uses templates; execution creates a local simulation receipt. Browser demo data is not imported into PostgreSQL.
+**No external publication is possible in this release.** Flodesk supports a read-only credential check; OpenAI, Luma, Meta and other live integrations remain disconnected. Draft generation uses templates; non-email execution creates a local simulation receipt. Flodesk is draft-only. Browser demo data is not imported into PostgreSQL.
 
 ## Quick start (native Windows installation)
 
@@ -53,7 +53,7 @@ python -m venv backend/.venv
 .\backend\.venv\Scripts\python.exe backend/manage.py migrate
 ```
 
-Migrations create the schema and three brand profiles. The Flodesk migration preserves prior executed/rejected email history, supersedes unfinished legacy-provider drafts, revokes old approvals, and requires fresh Flodesk approval. If upgrading an existing database, back it up before migration.
+Migrations create the schema and three brand profiles. The Flodesk migrations preserve prior executed/rejected email history, supersede unfinished legacy-provider drafts, and separate subject/body on unfinished Flodesk drafts while revoking old approvals. If upgrading an existing database, back it up before migration.
 
 ### 4. Create Odette's account and assign access (first run)
 
@@ -102,11 +102,27 @@ backend/.venv/bin/python backend/manage.py runserver 127.0.0.1:8000
 
 In a second terminal run `npm ci` then `npm run dev`. Grant other brands only as authorized.
 
+## Flodesk email drafts
+
+Set the API key for the authorized Flodesk account in your existing root `.env` (only the appropriate brand variable):
+
+```dotenv
+FLODESK_HIMAYA_API_KEY=
+FLODESK_TEAL_API_KEY=
+FLODESK_LIVING_API_KEY=
+```
+
+Do not commit your key, use a NEXT_PUBLIC variable, or enter it in the dashboard. Restart Django after changing the environment. On the authorized brand's **Email** page, an owner can click **Test connection**. It performs a read-only GET of the first segment via Flodesk's documented API, using Basic authentication. No segment details or credential values are returned to the browser. Configuration alone is not proof of a working key.
+
+Select an event and click **Generate email draft**. The backend saves a separate subject and plain-text body in PostgreSQL. Edit both, save a revision, and have an authorized human approve the current version. Approved content can be copied into Flodesk manually. The public [Flodesk API documentation](https://developers.flodesk.com/) does not document creating arbitrary broadcast campaign drafts, so drafts are stored in Experience Studio, not in Flodesk itself. No email send, subscriber write, workflow enrollment, or automatic scheduling is enabled; manual actions in Flodesk itself are outside the approval engine.
+
+The future AI slot is the server-owned `EmailComposer` interface in `backend/studio/email_composer.py`. Currently it uses a deterministic template and requires no model credentials; a later adapter should return only validated subject/body and must not access provider credentials or publish.
+
 ## What to review
 
 1. Sign in as Odette and choose an authorized brand.
 2. Create an event; generate Luma and Flodesk marketing drafts and open Approval Center.
-3. Approve the exact Luma version and simulate execution. Then approve the Flodesk draft and simulate execution. A future schedule cannot execute early.
+3. Approve the exact Luma version and simulate execution. Open Email, generate or review a Flodesk draft, edit its subject/body and approve it. Copy approved text for manual handoff; email execution is blocked.
 4. Revise a draft or edit the event and observe approval invalidation; review again. Revoke or reject a pending action.
 5. Sign in using a reviewer, team member or agent account; confirm permissions and brand isolation.
 6. Review server Activity as an owner/reviewer.

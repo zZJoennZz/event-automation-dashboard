@@ -1,4 +1,4 @@
-# Backend contract — v0.2
+# Backend contract — v0.3
 
 Django 5.2 / Django REST Framework / PostgreSQL. Next.js uses a server-only same-origin proxy in `app/api/[...path]/route.ts`. There is no browser-readable token in localStorage and no cross-origin API requirement. The frontend receives a Django masked CSRF token from a same-origin endpoint and keeps it in memory. The session cookie is HttpOnly, SameSite=Lax; both cookies and redirect/HSTS are hardened outside debug mode. Login and logout are explicitly CSRF-protected, including anonymous login. Passwords use Argon2 with Django validators. A PostgreSQL counter rate-limits login attempts per account and source connection, returning 429 with a generic message. Since proxy traffic shares a backend source IP, apply appropriate per-client limits at the trusted ingress; periodically run `manage.py prune_login_attempts` and `manage.py clearsessions`. No MFA, SSO, public signup or password reset workflow yet. The deployment administrator provisions accounts and grants/revokes memberships using CLI commands, never in the untrusted browser.
 
@@ -11,7 +11,8 @@ Django 5.2 / Django REST Framework / PostgreSQL. Next.js uses a server-only same
 | Archive never-published events | Yes | No | No | No |
 | Generate/revise drafts | Yes | Yes | Yes | Yes |
 | Approve/execute Luma | Yes | No | No | No |
-| Approve/execute marketing | Yes | Yes | No | No |
+| Approve marketing / simulate non-email execution | Yes | Yes | No | No |
+| Test Flodesk credentials (read only) | Yes | No | No | No |
 | View audit feed | Yes | Yes | No | No |
 
 A user can have different roles in different brands. All list/detail/action endpoints scope resources to memberships; cross-brand requests return 404. Mutations validate the role inside transactions. Even a superuser must have an explicit membership. The CLI is a privileged deployment administration interface, not an API. Grant/revoke staff access promptly when responsibilities change.
@@ -31,9 +32,11 @@ All paths start with /api/. JSON only for write requests; session login requires
 | POST events/:uuid/archive/ | Soft archive, requires expected_version |
 | POST events/:uuid/generate/ | expected_event_version + channels array |
 | GET brands/:brand/drafts/ | List current and historical non-archived event drafts |
-| GET, PUT drafts/:uuid/ | Read/revise: expected_version, content, scheduled_at (ISO timezone-aware or null) |
+| GET, PUT drafts/:uuid/ | Read/revise: expected_version, content, scheduled_at (ISO timezone-aware or null), email_subject (required for Flodesk only) |
 | POST drafts/:uuid/review/ | expected_version, decision (approve/request_revision/reject/revoke), optional feedback |
-| POST drafts/:uuid/execute/ | expected_version; creates a local simulation receipt |
+| POST drafts/:uuid/execute/ | expected_version; creates a local simulation receipt; Flodesk returns 409 |
+| GET brands/:brand/flodesk/ | Brand-scoped configuration status only |
+| POST brands/:brand/flodesk/check/ | Owner-only read-only connection test; empty JSON body, rate-limited |
 | GET brands/:brand/audit/ | Owner/reviewer-only activity feed |
 
 Event body: name, date (YYYY-MM-DD), start/end (same-day local times), location, price (decimal string), capacity (positive integer), description. Unknown fields (including forged actor, status, approval or brand fields) are rejected on mutations. Status codes: 400 invalid input, 403 authentication/role/CSRF failure, 404 inaccessible resource, 409 stale version or invalid transition, 429 throttle.
@@ -42,7 +45,7 @@ Event body: name, date (YYYY-MM-DD), start/end (same-day local times), location,
 
 - Event changes increment its version and supersede/revoke outstanding drafts. Archived events preserve audit/history; executed events cannot be archived.
 - Draft generation is deterministic, not OpenAI. One active draft per event version and channel is enforced by PostgreSQL. Rejected proposals can be regenerated; old executed/rejected/superseded history is retained.
-- Approval is granted only to an authenticated human role with access to the exact brand/channel. The service records a canonical snapshot of destination, content, schedule, event details and versions, SHA-256 digest, reviewer identity and timestamp. Snapshot and receipt are not writable through the API.
+- Approval is granted only to an authenticated human role with access to the exact brand/channel. The service records a canonical snapshot of destination, content (including Flodesk subject), schedule, event details and versions, SHA-256 digest, reviewer identity and timestamp. Snapshot and receipt are not writable through the API.
 - Revision increments draft version and revokes the old approval. Rejection, revision request and explicit revocation cannot execute. Luma listing content is derived from the event and cannot be separately changed.
 - Execution requires current draft/event version, active receipt, current matching reviewer membership generation and authority (role changes/regrant require reapproval), matching digest, permitted executor role, and due schedule. Marketing execution waits for the current Luma version. The service uses PostgreSQL row locks (event then draft) in transactions, with unique execution constraints. Concurrent requests produce one execution receipt; no external network calls are performed.
 - Activity is append-only through the API; database administrators remain trusted. No tamper-evident external archival or regulated retention policy is implemented.
@@ -51,6 +54,6 @@ Event body: name, date (YYYY-MM-DD), start/end (same-day local times), location,
 
 Native local development binds both Django and PostgreSQL to loopback; configuration is read from the root .env with environment variable precedence. Production should use private backend networking, enforce TLS and restrict traffic to the trusted Next.js proxy. Set `DJANGO_DEBUG=false`, a high-entropy secret, explicitly allowed hosts and the HTTPS origin(s) for CSRF, and a PostgreSQL connection with TLS (prefer `sslmode=verify-full`). If a trusted TLS ingress fronts Next.js and the Django backend is private, set `BACKEND_PROXY_HTTPS=true` on Next.js and `DJANGO_TRUST_PROXY=true` only on that Django instance. Do not expose that backend directly or trust client-supplied forwarding headers. The proxy strips redirects, no-store caches API responses, forwards only required cookie/CSRF headers, and uses a server-only backend URL. Production authentication needs MFA/SSO, edge traffic rate limits, observability, credential rotation, password resets and account lifecycle procedures before live use.
 
-Do not store real customer information in the demo, or provider secrets in the frontend/public repository. Luma, OpenAI and Flodesk integration, Celery, Redis, external publication/outbox, webhook verification, real guest data, reconciliation and the full marketing dashboard migration are future work. The present engine is intentionally **simulation-only** at the code and database level.
+Do not store real customer information in the demo, or provider secrets in the frontend/public repository. Live Luma and OpenAI integration, Flodesk write operations, Celery, Redis, external publication/outbox, webhook verification, real guest data, reconciliation and the full marketing dashboard migration are future work. The present engine is intentionally **simulation-only** at the code and database level.
 
-The Flodesk channel replaces the legacy email provider. Migration 0003 supersedes unfinished legacy drafts and revokes their approval receipts while preserving executed/rejected history and immutable prior payload hashes. Generate a fresh Flodesk draft and obtain new approval. No Flodesk request is made in this release.
+The Flodesk channel replaces the legacy email provider. Migration 0003 supersedes unfinished legacy drafts and revokes their approval receipts while preserving executed/rejected history and immutable prior payload hashes. Migration 0004 separates the subject and body for unfinished Flodesk drafts and requires a fresh approval. Flodesk supports only a read-only owner-initiated credential check. Email generation is local and draft-only; the execute endpoint rejects Flodesk even when approved. Manual Flodesk actions cannot be blocked by this dashboard.

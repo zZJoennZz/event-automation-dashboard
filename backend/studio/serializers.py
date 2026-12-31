@@ -56,7 +56,7 @@ class DraftSerializer(serializers.ModelSerializer):
         return ApprovalSerializer(active).data if active else None
     class Meta:
         model = Draft
-        fields = ["id","event","event_name","brand","event_version","channel","title","content","scheduled_at",
+        fields = ["id","event","event_name","brand","event_version","channel","title","email_subject","content","scheduled_at",
                   "version","status","feedback","approval","created_at","updated_at"]
 
 class GenerateInput(StrictSerializer):
@@ -68,6 +68,7 @@ class GenerateInput(StrictSerializer):
 class RevisionInput(StrictSerializer):
     expected_version = serializers.IntegerField(min_value=1)
     content = serializers.CharField(max_length=30000)
+    email_subject = serializers.CharField(max_length=250, required=False, allow_blank=False)
     scheduled_at = serializers.DateTimeField(allow_null=True, default_timezone=timezone.utc)
     def validate_scheduled_at(self, value):
         # Require explicit offset to avoid browser timezone ambiguity.
