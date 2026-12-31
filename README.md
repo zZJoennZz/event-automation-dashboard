@@ -1,46 +1,135 @@
-# Experience Studio — v0.1
+# Experience Studio — v0.2
 
-An internal event and marketing workspace prototype for Himaya Garden, The Edible Arts Lab and Living to Create with Odette.
+Internal event and marketing workspace for Himaya Garden, The Edible Arts Lab and Living to Create with Odette.
 
-**Safety:** this release is local-only. No accounts are connected, no AI model is called, no live events or campaigns are published, no emails are sent, and no real guest information should be entered. The simulated role selector is not authentication; browser storage and the activity feed are not production security controls.
+The authenticated workspace uses Django REST Framework, PostgreSQL, session authentication, brand permissions and version-specific human approval. The original local sample dashboard remains at **/demo**.
 
-## Run locally
+**No external publication is possible in this release.** OpenAI, Luma, Flodesk, Meta and other integrations are not connected. Draft generation uses templates; execution creates a local simulation receipt. Browser demo data is not imported into PostgreSQL.
 
-Requires Node.js 22.13+ and npm.
+## Quick start (native Windows installation)
 
-```bash
+Requirements: [Python 3.12](https://www.python.org/downloads/), [PostgreSQL 17](https://www.postgresql.org/download/) (with pgAdmin or psql), [Node.js 22.13+](https://nodejs.org/) and Git. Install normally on your machine; no containers are required.
+
+### 1. Create a PostgreSQL database
+
+Start the PostgreSQL service. In pgAdmin, connect to the local server as its administrative user. Create a login role named `studio` with a private, strong password, and a database named `experience_studio` owned by that role. The application does not need superuser rights. Alternatively, use psql:
+
+```sql
+-- Run these in the psql interactive client as the local PostgreSQL admin:
+CREATE ROLE studio LOGIN;
+\password studio
+CREATE DATABASE experience_studio OWNER studio;
+```
+
+The `\password` command prompts privately. Create the database outside a transaction. Keep PostgreSQL listening on loopback for local development. If you already created an accessible native Experience Studio database, reuse it and skip creating another one. If your earlier development database lived inside a container volume, back it up and restore it to the native PostgreSQL server before running migrations; this revision does not move data automatically.
+
+### 2. Configure local environment
+
+From the project root in PowerShell (if you have a .env already, keep it and edit the existing values instead):
+
+```powershell
+Copy-Item .env.example .env
+python -c "import secrets; print(secrets.token_hex(48))"
+```
+
+Set the generated value as `DJANGO_SECRET_KEY` in your local `.env`. Set `DATABASE_URL` to your database connection. Example (replace the placeholder with your URL-encoded database password):
+
+```dotenv
+DJANGO_DEBUG=true
+DJANGO_SECRET_KEY=YOUR_GENERATED_SECRET
+DATABASE_URL=postgresql://studio:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:5432/experience_studio
+BACKEND_URL=http://127.0.0.1:8000
+```
+
+Both Django and Next.js read the root `.env`; explicit environment variables take precedence. Do not commit or share real values. Provider keys are not required.
+
+### 3. Install and migrate Django
+
+In PowerShell from the repository root:
+
+```powershell
+python -m venv backend/.venv
+.\backend\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\backend\.venv\Scripts\python.exe backend/manage.py migrate
+```
+
+Migrations create the schema and three brand profiles. The Flodesk migration preserves prior executed/rejected email history, supersedes unfinished legacy-provider drafts, revokes old approvals, and requires fresh Flodesk approval. If upgrading an existing database, back it up before migration.
+
+### 4. Create Odette's account and assign access (first run)
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend/manage.py create_studio_user odette
+.\backend\.venv\Scripts\python.exe backend/manage.py grant_brand odette himaya owner
+.\backend\.venv\Scripts\python.exe backend/manage.py grant_brand odette teal owner
+# Optional, only if authorized:
+.\backend\.venv\Scripts\python.exe backend/manage.py grant_brand odette living owner
+```
+
+Enter her password privately when prompted. If the account already exists, skip creation. Use the same commands for additional users, choosing `reviewer`, `member`, or `agent` as appropriate. Even a superuser has no implicit brand access.
+
+### 5. Start both servers
+
+Terminal 1 (root directory):
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend/manage.py runserver 127.0.0.1:8000
+```
+
+Terminal 2 (root directory):
+
+```powershell
 npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. To verify the release:
+Open http://localhost:3000 and sign in. Open http://localhost:3000/demo for the independent original prototype. Next.js proxies same-origin API traffic to Django via server-only `BACKEND_URL`.
+
+## macOS/Linux equivalent
+
+Install Python 3.12, PostgreSQL and Node.js using the platform's normal installation process. Start PostgreSQL, create the role/database as above, then:
 
 ```bash
+[ -f .env ] || cp .env.example .env
+python3 -c "import secrets; print(secrets.token_hex(48))"
+# Edit .env with generated secret and actual database URL.
+python3 -m venv backend/.venv
+backend/.venv/bin/python -m pip install -r backend/requirements.txt
+backend/.venv/bin/python backend/manage.py migrate
+backend/.venv/bin/python backend/manage.py create_studio_user odette
+backend/.venv/bin/python backend/manage.py grant_brand odette himaya owner
+backend/.venv/bin/python backend/manage.py runserver 127.0.0.1:8000
+```
+
+In a second terminal run `npm ci` then `npm run dev`. Grant other brands only as authorized.
+
+## What to review
+
+1. Sign in as Odette and choose an authorized brand.
+2. Create an event; generate Luma and Flodesk marketing drafts and open Approval Center.
+3. Approve the exact Luma version and simulate execution. Then approve the Flodesk draft and simulate execution. A future schedule cannot execute early.
+4. Revise a draft or edit the event and observe approval invalidation; review again. Revoke or reject a pending action.
+5. Sign in using a reviewer, team member or agent account; confirm permissions and brand isolation.
+6. Review server Activity as an owner/reviewer.
+
+`/demo` has the richer v0.1 UI (sample guests, marketing, agents, analytics, integration checklist) but is strictly local. Never enter real secrets or guest personal data there. Those modules have not all been migrated to the authenticated workspace.
+
+## Verification
+
+From PowerShell:
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend/manage.py check
+.\backend\.venv\Scripts\python.exe backend/manage.py makemigrations --check --dry-run
+.\backend\.venv\Scripts\python.exe backend/manage.py test studio.tests
 npm test
 npm run typecheck
 npm run build
-npm start
 ```
 
-Next.js App Router, React, TypeScript, Tailwind CSS, source-owned shadcn/ui-style components (Button, Card and Input), Radix Slot and Lucide icons. No external credentials needed. Browser localStorage persists the demo; Settings can reset it. All sample contact addresses use example.invalid.
+For tests only, the PostgreSQL development role must be allowed to create a separate test database (`ALTER ROLE studio CREATEDB;` from the local DB admin; revoke with `ALTER ROLE studio NOCREATEDB;` afterward). Do not run tests against production. Stop servers with Ctrl+C; your database data persists.
 
-## Review the end-to-end workflow
+See [backend API and permissions](docs/backend.md) and [integration readiness](docs/integrations.md).
 
-1. Select a brand, then Events → Create event. Use a template or enter a new experience.
-2. Save its draft, open Workflow, select Luma and marketing channels, and generate simulated drafts.
-3. Open Approval Center, review the listing, and approve as Owner. AI agents and team members cannot approve. Marketing reviewers cannot approve Luma listings.
-4. Click Simulate publish. The local event becomes simulated live; no API request is made.
-5. Review and approve the marketing drafts individually. Simulate publish only after the approved Luma event version is live and the optional scheduled time has arrived.
-6. Edit any approved draft to invalidate approval; edit event details to supersede old outstanding drafts. Request revision with notes or reject/revoke approval before execution.
+## Production deployment
 
-Other screens: agent instructions per brand, content schedule, sample guest CRUD and check-in, analytics, integration readiness checklist, demo activity and settings. Sample ticket sales and guest records are independent illustrative data, not a reconciled ticket ledger.
-
-## Integration setup
-
-See [Access checklist](docs/integrations.md) and [.env.example](.env.example). Never enter secrets into this public repository, the frontend, browser storage or chat. The placeholder environment variables are intentionally not consumed by this version.
-
-## Future backend
-
-The model in `lib/model.ts` is a pure mock workflow layer suitable for replacing with authenticated API calls. In a production Django REST backend, use PostgreSQL, transactional versioned approvals and an outbox/queue for execution, with Celery/Redis workers. Enforce brand membership, reviewer authorization, exact approved payload/schedule hashes and idempotency server-side. Separate AI draft generation from publishing credentials; verify provider webhooks and deduplicate deliveries. Publish only through explicitly enabled provider adapters after successful authorization. Add encrypted secret storage, secure audit logs, privacy controls, error/retry handling and real guest reconciliation.
-
-No server authentication, database, external APIs, background scheduler, real webhook intake, image generation, agent execution or seat planning is implemented in v0.1. The schedule is a manually executed local demonstration; configured agents are saved but do not control template-based generation. Do not deploy this prototype as a production operations system.
+The Django development server and local PostgreSQL are for local development. Before deployment, use production WSGI/ASGI hosting, HTTPS ingress, private database networking, managed PostgreSQL TLS and backups, secrets manager and secure settings. Configure explicit hosts/origins and trusted proxy settings. Add MFA/SSO or an account recovery policy, edge rate limits, observability and operational review. No live publishing adapters are enabled.

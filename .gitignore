@@ -6,3 +6,10 @@ out/
 *.tsbuildinfo
 coverage/
 .DS_Store
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+backend/staticfiles/
+*.sqlite3
+.pytest_cache/

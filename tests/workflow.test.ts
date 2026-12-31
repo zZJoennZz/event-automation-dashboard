@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {seed,generate,review,publish,revise,saveEvent,removeEvent,saveGuest} from "../lib/model.ts";
+import {seed,generate,review,publish,revise,saveEvent,removeEvent,saveGuest,retireLegacyEmailDrafts} from "../lib/model.ts";
 test("unapproved publishing and AI approvals are blocked",()=>{
  const w=seed();assert.throws(()=>publish(w,"d1",1),/approval/);assert.throws(()=>review(w,"d1","AI agent","Approved","",1),/role/);assert.throws(()=>review(w,"d1","Marketing reviewer","Approved","",1),/role/);
 });
@@ -21,4 +21,19 @@ test("scheduled actions wait, rejection and revision cannot execute",()=>{
 });
 test("duplicate generation, invalid capacity and overbooked sample guests fail",()=>{
  const w=seed();assert.throws(()=>generate(w,"e3",["Luma"]));assert.throws(()=>saveEvent(w,{...w.events[0],capacity:1},"e1"));assert.throws(()=>saveGuest(w,{id:"x",eventId:"e1",name:"Sample",email:"x@example.invalid",party:40,status:"Registered",notes:""}));
+});
+
+test("Flodesk requires new approval and unfinished legacy drafts are retired",()=>{
+ let w=seed();
+ const initial=w.drafts.find(d=>d.id==="d3")!;
+ assert.equal(initial.channel,"Flodesk");
+ w={...w,drafts:w.drafts.map(d=>d.id==="d3"?{...d,channel:"Omnisend",status:"Approved",approvedBy:"Owner",approvedVersion:d.version}:d)};
+ assert.throws(()=>publish(w,"d3",1),/approval/);
+ w=retireLegacyEmailDrafts(w);
+ assert.equal(w.drafts.find(d=>d.id==="d3")?.status,"Superseded");
+ assert.equal(w.drafts.find(d=>d.id==="d3")?.approvedVersion,undefined);
+ assert.throws(()=>generate(w,"e2",["Omnisend"]),/Unknown channel/);
+ w=generate(w,"e2",["Flodesk"]);
+ assert.equal(w.drafts[0].channel,"Flodesk");
+ assert.equal(w.drafts[0].status,"Pending approval");
 });

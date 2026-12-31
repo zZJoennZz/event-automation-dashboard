@@ -1,2 +1,2 @@
-import Dashboard from "@/components/dashboard";
-export default function Home(){return <Dashboard/>;}
+import SecureWorkspace from "@/components/secure-workspace";
+export default function Home(){return <SecureWorkspace/>;}
