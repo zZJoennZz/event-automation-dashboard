@@ -1,0 +1,21 @@
+# Integration readiness
+
+## First integrations
+
+- **Luma:** [developer docs](https://docs.luma.com/). Luma Plus access for each calendar to be integrated, calendar administrator access, separate calendar-specific credentials, paid-event payment setup, public HTTPS callback and webhook verification. Confirm current endpoints, plans, supported ticket options, event publishing visibility and host assignment before implementing; test against a non-public test event/calendar. Never use the free personal-brand calendar as a live API connection without checking entitlement.
+- **OpenAI:** [developer portal](https://platform.openai.com/). Dedicated Experience Studio API project, billing, project-scoped service account key and spend controls. Configure brand voice, audience, tone, approved assets and instructions. Start with structured drafts, not autonomous external tools.
+- **Hosting and database:** hosting project permissions, PostgreSQL and queue credentials, HTTPS domain, secret manager, authorized approver identities and backend login. Store credentials in the server environment only. Repository administrator may need to set hosting and CI secrets.
+
+## Later integrations
+
+- **Meta:** [developer portal](https://developers.facebook.com/). Business Portfolio and Page administrator, Instagram professional profile, developer app, appropriate OAuth permissions and review as required. Verify publishing support per channel and do not assume Facebook Event creation is supported.
+- **Omnisend:** [API docs](https://api-docs.omnisend.com/). Brand-specific API access, approved sender, segments, templates and permissions. Verify campaign creation and scheduling endpoints; registration is not marketing consent.
+- **Shopify:** [developer dashboard](https://dev.shopify.com/). Himaya Garden and Celebrity Cake Studio store app credentials, minimum needed content/media scopes; verify unpublished pages and publication APIs.
+- **Google:** [Cloud console](https://console.cloud.google.com/). OAuth consent configuration; Calendar, Sheets, Analytics Data, Search Console and Business Profile access as required.
+- **Streak and ads:** deferred; authorize any advertising spend separately.
+
+## Approval contract
+
+Server must independently authenticate the human reviewer and record the immutable event version, draft version, destination, exact content, media, audience, schedule, timestamp and reviewer identity. Review or edit cannot be conflated with execute. Revoke pending approvals on changes, reject stale schedules, lock transitions in a transaction, record provider receipts, enforce retries/idempotency, and protect against repeated or out-of-order webhook events. AI has no write access to publication credentials. Luma-native actions outside the dashboard need operational governance; they cannot be blocked by our internal approval system.
+
+This checklist is planning documentation, not a verified live integration or a request for anyone to share credentials in chat.
