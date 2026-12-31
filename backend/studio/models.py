@@ -63,7 +63,7 @@ class Draft(models.Model):
         LUMA = "Luma"
         INSTAGRAM = "Instagram"
         FACEBOOK = "Facebook"
-        OMNISEND = "Omnisend"
+        FLODESK = "Flodesk"
         SHOPIFY = "Shopify"
         GOOGLE = "Google Business Profile"
 
@@ -96,6 +96,7 @@ class Draft(models.Model):
                                     condition=Q(status__in=["pending", "approved", "revision", "executed"]),
                                     name="one_active_channel_per_event_version"),
             models.CheckConstraint(condition=Q(version__gte=1, event_version__gte=1), name="positive_draft_versions"),
+            models.CheckConstraint(condition=~Q(channel="Omnisend") | Q(status__in=["rejected","executed","superseded"]), name="retired_email_channel_readonly"),
             models.CheckConstraint(condition=Q(status__in=["pending","approved","revision","rejected","executed","superseded"]), name="valid_draft_status"),
         ]
 

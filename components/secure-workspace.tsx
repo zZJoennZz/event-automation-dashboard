@@ -7,7 +7,7 @@ import {Input} from "@/components/ui/input";
 import {api,all,ApiError,type Me,type EventData,type EventRecord,type Draft,type Audit,type Role,type Brand} from "@/lib/backend";
 const roleNames:Record<Role,string>={owner:"Owner",reviewer:"Marketing reviewer",member:"Team member",agent:"AI / service account"};
 const statusNames={pending:"Pending approval",approved:"Approved",revision:"Revision requested",rejected:"Rejected",executed:"Simulated published",superseded:"Superseded"};
-const channels=["Luma","Instagram","Facebook","Omnisend","Shopify","Google Business Profile"];
+const channels=["Luma","Instagram","Facebook","Flodesk","Shopify","Google Business Profile"];
 function canReview(role:Role,channel:string){return role==="owner"||(role==="reviewer"&&channel!=="Luma")}
 function Status({draft}:{draft:Draft}){return <span className={"rounded-full px-2.5 py-1 text-xs font-semibold "+(draft.status==="approved"||draft.status==="executed"?"bg-emerald-50 text-emerald-800":draft.status==="pending"||draft.status==="revision"?"bg-amber-50 text-amber-800":"bg-stone-100 text-stone-600")}>{statusNames[draft.status]}</span>}
 const cash=(p:string)=>Number(p).toLocaleString("en-US",{style:"currency",currency:"USD"});
@@ -55,7 +55,7 @@ export default function SecureWorkspace(){
  const [me,setMe]=useState<Me|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [username,setUsername]=useState(""),[password,setPassword]=useState(""),[slug,setSlug]=useState("");
  const [page,setPage]=useState<"Events"|"Approvals"|"Activity">("Events"),[events,setEvents]=useState<EventRecord[]>([]),[drafts,setDrafts]=useState<Draft[]>([]),[audit,setAudit]=useState<Audit[]>([]);
- const [editor,setEditor]=useState<EventRecord|"new"|null>(null),[selected,setSelected]=useState<string|null>(null),[generateEvent,setGenerateEvent]=useState<EventRecord|null>(null),[chosen,setChosen]=useState<string[]>(["Luma","Instagram","Facebook"]);
+ const [editor,setEditor]=useState<EventRecord|"new"|null>(null),[selected,setSelected]=useState<string|null>(null),[generateEvent,setGenerateEvent]=useState<EventRecord|null>(null),[chosen,setChosen]=useState<string[]>(["Luma","Instagram","Facebook","Flodesk"]);
  const csrf=useRef("");const generation=useRef(0);const brand=me?.brands.find(b=>b.slug===slug);
  const connect=useCallback(async()=>{setLoading(true);setError("");try{const t=await api<{csrf_token:string}>("session/csrf/");csrf.current=t.csrf_token;const identity=await api<Me>("me/");setMe(identity);setSlug(identity.brands[0]?.slug||"");}catch(e){if(!(e instanceof ApiError&&e.status===403))setError(e instanceof Error?e.message:"Connection failed.");setMe(null);}finally{setLoading(false);}},[]);
  useEffect(()=>{void connect()},[connect]);

@@ -7,14 +7,14 @@ export const brands:Brand[]=[
 export type Role="Owner"|"Marketing reviewer"|"Team member"|"AI agent";
 export type EventInput={brand:BrandId;name:string;date:string;start:string;end:string;location:string;price:number;capacity:number;description:string};
 export type Experience=EventInput & {id:string;version:number;sold:number;publishedVersion?:number};
-export type Channel="Luma"|"Instagram"|"Facebook"|"Omnisend"|"Shopify"|"Google Business Profile";
+export type Channel="Luma"|"Instagram"|"Facebook"|"Flodesk"|"Omnisend"|"Shopify"|"Google Business Profile";
 export type Status="Pending approval"|"Approved"|"Revision requested"|"Rejected"|"Simulated published"|"Superseded";
 export type Draft={id:string;eventId:string;eventVersion:number;brand:BrandId;channel:Channel;title:string;content:string;scheduledAt:string;version:number;status:Status;approvedVersion?:number;approvedBy?:Role;approvedAt?:string;feedback?:string;publishedAt?:string};
 export type Guest={id:string;eventId:string;name:string;email:string;party:number;status:"Registered"|"Checked in"|"Needs follow-up";notes:string};
 export type Agent={id:string;name:string;description:string;instructions:string;enabled:boolean;brand:BrandId};
 export type Activity={id:string;at:string;message:string;brand:BrandId};
 export type Workspace={events:Experience[];drafts:Draft[];guests:Guest[];agents:Agent[];activity:Activity[];integrationTasks:Record<string,boolean>};
-export const channels:Channel[]=["Instagram","Facebook","Omnisend","Shopify","Google Business Profile"];
+export const channels:Channel[]=["Instagram","Facebook","Flodesk","Shopify","Google Business Profile"];
 export const brandOf=(id:BrandId)=>brands.find(b=>b.id===id)!;
 export const uid=()=>crypto.randomUUID();
 export const now=()=>new Date().toISOString();
@@ -31,9 +31,17 @@ export function seed():Workspace{
  const drafts:Draft[]=[
  {id:"d1",eventId:"e3",eventVersion:1,brand:"living",channel:"Luma",title:"The Art of Becoming · Event listing",content:eventContent(events[2]),scheduledAt:"",version:1,status:"Pending approval"},
  {id:"d2",eventId:"e1",eventVersion:1,brand:"himaya",channel:"Instagram",title:"High Tea · Instagram announcement",content:"Gather with us for a celebration of Filipino heritage over tea and delightful bites. Join us in Tucson on February 20. Tickets are $75. Reserve through the approved event listing.",scheduledAt:"",version:1,status:"Pending approval"},
- {id:"d3",eventId:"e2",eventVersion:1,brand:"teal",channel:"Omnisend",title:"Edible Monet · Email announcement",content:"Discover the joy of painting with buttercream! Join our Edible Monet experience on February 27 in Tacoma. Tickets are $89. Reserve through the approved event listing.",scheduledAt:"",version:1,status:"Pending approval"}];
+ {id:"d3",eventId:"e2",eventVersion:1,brand:"teal",channel:"Flodesk",title:"Edible Monet · Email announcement",content:"Discover the joy of painting with buttercream! Join our Edible Monet experience on February 27 in Tacoma. Tickets are $89. Reserve through the approved event listing.",scheduledAt:"",version:1,status:"Pending approval"}];
  const profiles=[["planner","Event Planner","Event concepts and listing drafts"],["social","Social Media Manager","Social announcements and content plans"],["email","Email Marketing Manager","Email campaigns and follow-ups"],["seo","SEO Specialist","Website listings and local discovery"],["creative","Creative Director","Creative briefs and visual direction"],["analysis","Performance Analyst","Ticket sales and recommendations"],["guest","Guest Experience Manager","Guest communication drafts"]];
  return {events,drafts,guests:[{id:"g1",eventId:"e1",name:"Sample Guest A",email:"guest-a@example.invalid",party:3,status:"Registered",notes:""},{id:"g2",eventId:"e1",name:"Sample Guest B",email:"guest-b@example.invalid",party:4,status:"Needs follow-up",notes:"Confirm party details"},{id:"g3",eventId:"e2",name:"Sample Guest C",email:"guest-c@example.invalid",party:2,status:"Registered",notes:""}],agents:brands.flatMap(b=>profiles.map(([id,name,description])=>({id:b.id+"-"+id,brand:b.id,name,description,instructions:"Write clear, warm copy aligned with "+b.name+". Never publish or invent details; submit drafts for human approval.",enabled:true}))),activity:[{id:"a1",at:"2027-01-01T18:00:00Z",brand:"himaya",message:"Demo workspace initialized with sample events."}],integrationTasks:{}};
+}
+export function retireLegacyEmailDrafts(w:Workspace):Workspace{
+ const old=w.drafts.filter(d=>d.channel==="Omnisend"&&["Pending approval","Approved","Revision requested"].includes(d.status));
+ const ids=new Set(old.map(d=>d.id));
+ const tasks=Object.fromEntries(Object.entries(w.integrationTasks).filter(([key])=>!key.toLowerCase().includes("omnisend")));
+ if(!old.length&&Object.keys(tasks).length===Object.keys(w.integrationTasks).length)return w;
+ const next:Workspace={...w,integrationTasks:tasks,drafts:w.drafts.map(d=>ids.has(d.id)?{...d,status:"Superseded",approvedVersion:undefined,approvedBy:undefined,approvedAt:undefined,feedback:"Email provider changed; generate a fresh Flodesk draft."}:d)};
+ return old.reduce((workspace,d)=>entry(workspace,d.brand,"Retired legacy email draft: "+d.title+"; new Flodesk approval required."),next);
 }
 export function eventContent(e:EventInput){return [e.name,e.description,e.date+" · "+e.start+"–"+e.end+" ("+brandOf(e.brand).timezone+")",e.location,money(e.price)+" per ticket · "+e.capacity+" seats"].join("\n\n");}
 export function validateEvent(e:EventInput){
@@ -60,20 +68,20 @@ export function generate(w:Workspace,eventId:string,selected:Channel[]):Workspac
  if(channel!=="Luma"&&!channels.includes(channel))throw Error("Unknown channel.");
  if(channel==="Luma"&&e.publishedVersion===e.version)continue;
  if(w.drafts.some(d=>d.eventId===e.id&&d.eventVersion===e.version&&d.channel===channel&&!["Rejected","Superseded"].includes(d.status)))continue;
- const body=channel==="Luma"?eventContent(e):[channel==="Omnisend"?"Subject: Join us for "+e.name:e.name+" · "+brandOf(e.brand).name,e.description,dateLabel(e.date)+" at "+e.start+" · "+e.location,money(e.price)+" per ticket.","Reserve through the event listing. (Demo — registration URL added only by a future live integration.)"].join("\n\n");
+ const body=channel==="Luma"?eventContent(e):[channel==="Flodesk"?"Subject: Join us for "+e.name:e.name+" · "+brandOf(e.brand).name,e.description,dateLabel(e.date)+" at "+e.start+" · "+e.location,money(e.price)+" per ticket.","Reserve through the event listing. (Demo — registration URL added only by a future live integration.)"].join("\n\n");
  additions.push({id:uid(),eventId:e.id,eventVersion:e.version,brand:e.brand,channel,title:e.name+" · "+channel,content:body,scheduledAt:"",version:1,status:"Pending approval"});
  }
  if(!additions.length)throw Error("No new drafts needed for these channels. Review existing drafts.");
  return entry({...w,drafts:[...additions,...w.drafts]},e.brand,"Prepared "+additions.length+" simulated draft(s) for "+e.name);
 }
 export function revise(w:Workspace,id:string,content:string,scheduledAt:string):Workspace{
- const d=w.drafts.find(x=>x.id===id);if(!d||["Simulated published","Superseded"].includes(d.status))throw Error("This draft is read-only.");
+ const d=w.drafts.find(x=>x.id===id);if(!d||d.channel==="Omnisend"||["Simulated published","Superseded"].includes(d.status))throw Error("This draft is read-only.");
  if(!content.trim()||Boolean(scheduledAt)&&Number.isNaN(Date.parse(scheduledAt)))throw Error("Enter content and a valid schedule.");
  if(d.channel==="Luma"&&content!==d.content)throw Error("Edit event details in Events, then generate a new Luma draft.");
  const next:Draft={...d,content,scheduledAt,version:d.version+1,status:"Pending approval",approvedVersion:undefined,approvedBy:undefined,approvedAt:undefined,feedback:undefined};
  return entry({...w,drafts:w.drafts.map(x=>x.id===id?next:x)},d.brand,"Revised "+d.title+"; previous approval revoked.");
 }
-export function canReview(role:Role,channel:Channel){return role==="Owner"||(role==="Marketing reviewer"&&channel!=="Luma");}
+export function canReview(role:Role,channel:Channel){return channel!=="Omnisend"&&(role==="Owner"||(role==="Marketing reviewer"&&channel!=="Luma"));}
 export function review(w:Workspace,id:string,role:Role,decision:"Approved"|"Revision requested"|"Rejected",feedback="",expectedVersion?:number):Workspace{
  const d=w.drafts.find(x=>x.id===id);const e=w.events.find(x=>x.id===d?.eventId);
  if(!d||!e||d.eventVersion!==e.version||!["Pending approval","Approved"].includes(d.status)||d.version!==expectedVersion)throw Error("Draft changed or is no longer reviewable.");

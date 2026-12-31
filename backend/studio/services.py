@@ -40,6 +40,8 @@ def verify_version(current, expected):
 
 def verify_current(event, draft, expected):
     verify_version(draft.version, expected)
+    if draft.channel not in Draft.Channel.values:
+        raise Conflict("This channel is retired; generate a new Flodesk draft.")
     if draft.event_version != event.version or draft.status == Draft.Status.SUPERSEDED:
         raise Conflict("This draft belongs to an older event version.")
 
@@ -115,12 +117,16 @@ def generate(user,event_id,channels,expected):
     verify_version(event.version,expected)
     result = []
     for channel in channels:
+        if channel not in Draft.Channel.values:
+            raise ValidationError({"channels":"Unsupported channel."})
         if event.drafts.filter(event_version=event.version,channel=channel,status__in=[
                 Draft.Status.PENDING,Draft.Status.APPROVED,Draft.Status.REVISION,Draft.Status.EXECUTED]).exists():
             continue
         if channel == Draft.Channel.LUMA and event.published_version == event.version:
             continue
         content = listing_content(event)
+        if channel == Draft.Channel.FLODESK:
+            content = f"Subject: Join us for {event.name}\n\n{content}"
         if channel != Draft.Channel.LUMA:
             content += "\n\nReserve through the approved event listing. (Simulation only; no live URL.)"
         d = Draft.objects.create(event=event,event_version=event.version,channel=channel,

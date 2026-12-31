@@ -3,8 +3,12 @@ import os
 from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+# Both Django and Next.js read the project-root .env in local development.
+# Explicit environment variables always win in deployed environments.
+load_dotenv(BASE_DIR.parent / ".env", override=False)
 DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY or (not DEBUG and len(SECRET_KEY) < 50):

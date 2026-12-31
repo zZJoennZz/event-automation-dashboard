@@ -65,6 +65,25 @@ class WorkflowTests(APITestCase):
         self.assertEqual(self.client.post(url(),{**DATA,"status":"approved"},format="json").status_code,400)
         self.assertEqual(self.client.put(draft_url(d["id"]),{"expected_version":1,"content":d["content"],"scheduled_at":None,"status":"approved"},format="json").status_code,400)
         self.assertEqual(self.client.post(draft_url(d["id"],"review"),{"expected_version":1,"decision":"approve","reviewer":"agent"},format="json").status_code,400)
+    def test_flodesk_uses_fresh_human_approval_and_retired_channel_rejected(self):
+        event=self.event()
+        path=detail(event["id"])+"generate/"
+        self.assertEqual(self.client.post(path,{"expected_event_version":1,"channels":["Omnisend"]},format="json").status_code,400)
+        drafts=self.drafts(event,("Luma","Flodesk"))
+        email=drafts["Flodesk"]
+        self.assertTrue(email["content"].startswith("Subject: Join us for "))
+        self.as_user("agent")
+        self.assertEqual(self.review(email).status_code,403)
+        self.as_user("reviewer")
+        self.assertEqual(self.review(email).status_code,200)
+        self.assertEqual(self.execute(email).status_code,409)
+        self.as_user("owner")
+        self.assertEqual(self.review(drafts["Luma"]).status_code,200)
+        self.assertEqual(self.execute(drafts["Luma"]).status_code,201)
+        self.as_user("reviewer")
+        self.assertEqual(self.execute(email).status_code,201)
+        self.assertEqual(Execution.objects.get(draft_id=email["id"]).approval.payload_snapshot["channel"],"Flodesk")
+
     def test_luma_then_marketing_and_exact_version_once(self):
         e=self.event();ds=self.drafts(e)
         self.assertEqual(self.execute(ds["Luma"]).status_code,409)

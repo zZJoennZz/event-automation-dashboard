@@ -5,7 +5,7 @@ import {Button} from "@/components/ui/button";
 import {Card,CardHeader,CardContent} from "@/components/ui/card";
 import {Input} from "@/components/ui/input";
 import {cn} from "@/lib/utils";
-import {brands,brandOf,seed,blankEvent,templates,channels,money,dateLabel,eventStatus,saveEvent,removeEvent,generate,review,revise,publish,canReview,saveGuest,uid,type Workspace,type BrandId,type Role,type EventInput,type Experience,type Channel,type Draft,type Guest} from "@/lib/model";
+import {brands,brandOf,seed,retireLegacyEmailDrafts,blankEvent,templates,channels,money,dateLabel,eventStatus,saveEvent,removeEvent,generate,review,revise,publish,canReview,saveGuest,uid,type Workspace,type BrandId,type Role,type EventInput,type Experience,type Channel,type Draft,type Guest} from "@/lib/model";
 const nav=[["Overview",LayoutDashboard],["Events",CalendarDays],["Approval Center",ShieldCheck],["AI Agents",Sparkles],["Marketing",Megaphone],["Guests",Users],["Analytics",BarChart3],["Integrations",Plug],["Activity",History],["Settings",Settings]] as const;
 type Page=typeof nav[number][0];
 const roles:Role[]=["Owner","Marketing reviewer","Team member","AI agent"];
@@ -13,7 +13,7 @@ const access=[
  {name:"Luma",description:"Event creation, ticketing and webhook sync",url:"https://docs.luma.com/",needs:["Luma Plus for each participating calendar","Calendar admin access and calendar-specific API keys","Stripe configured for paid tickets","Public HTTPS webhook endpoint and verification"]},
  {name:"OpenAI",description:"Agent generation and structured outputs",url:"https://platform.openai.com/",needs:["OpenAI API project and billing enabled","Restricted project service account key","Usage budget and approved model configuration"]},
  {name:"Meta",description:"Facebook Pages and Instagram",url:"https://developers.facebook.com/",needs:["Business Portfolio access","Facebook Page and Instagram professional accounts","App ID, secret and approved publishing permissions"]},
- {name:"Omnisend",description:"Email drafts and approved campaigns",url:"https://api-docs.omnisend.com/",needs:["Brand workspace API key with appropriate scopes","Approved sender, templates and subscribed audience segments"]},
+ {name:"Flodesk",description:"Email drafts, segments and existing workflows",url:"https://developers.flodesk.com/",needs:["Paid account and dedicated API key","Approved sender, templates, opted-in segments and workflow IDs","Verify supported delivery path; broadcasts may require manual publishing"]},
  {name:"Shopify",description:"Unpublished event landing pages",url:"https://dev.shopify.com/",needs:["Himaya and CCS store app access","Content and media scopes as required"]},
  {name:"Google",description:"Calendar, analytics and business listings",url:"https://console.cloud.google.com/",needs:["Google Cloud project and OAuth credentials","Calendar, GA4, Search Console and Business Profile access as needed"]}
 ];
@@ -60,8 +60,8 @@ function ReviewForm({draft,role,apply,close}:{draft:Draft;role:Role;apply:(fn:(w
 }
 export default function Dashboard(){
  const [w,setW]=useState<Workspace>(seed);const [loaded,setLoaded]=useState(false);const [page,setPage]=useState<Page>("Overview");const [brand,setBrand]=useState<BrandId|"all">("all");const [role,setRole]=useState<Role>("Owner");const [menu,setMenu]=useState(false);const [query,setQuery]=useState("");const [notice,setNotice]=useState<{text:string;error:boolean}|null>(null);
- const [eventEditor,setEventEditor]=useState<{id?:string;input:EventInput}|null>(null);const [reviewId,setReviewId]=useState<string|null>(null);const [workflowId,setWorkflowId]=useState<string|null>(null);const [selectedChannels,setSelectedChannels]=useState<Channel[]>(["Luma","Instagram","Facebook","Omnisend","Shopify"]);const [guestEditor,setGuestEditor]=useState<Guest|null>(null);
- useEffect(()=>{try{const raw=localStorage.getItem(STORAGE);if(raw)setW(JSON.parse(raw));}catch{setNotice({text:"Saved demo could not be read. Showing sample data.",error:true})}setLoaded(true)},[]);
+ const [eventEditor,setEventEditor]=useState<{id?:string;input:EventInput}|null>(null);const [reviewId,setReviewId]=useState<string|null>(null);const [workflowId,setWorkflowId]=useState<string|null>(null);const [selectedChannels,setSelectedChannels]=useState<Channel[]>(["Luma","Instagram","Facebook","Flodesk","Shopify"]);const [guestEditor,setGuestEditor]=useState<Guest|null>(null);
+ useEffect(()=>{try{const raw=localStorage.getItem(STORAGE);if(raw)setW(retireLegacyEmailDrafts(JSON.parse(raw)));}catch{setNotice({text:"Saved demo could not be read. Showing sample data.",error:true})}setLoaded(true)},[]);
  useEffect(()=>{if(loaded){try{localStorage.setItem(STORAGE,JSON.stringify(w))}catch{setNotice({text:"Browser storage unavailable; changes will not persist.",error:true})}}},[w,loaded]);
  const apply=(fn:(w:Workspace)=>Workspace,msg:string,after?:()=>void)=>{try{const next=fn(w);setW(next);setNotice({text:msg,error:false});after?.()}catch(error){setNotice({text:error instanceof Error?error.message:"Action failed.",error:true})}};
  const filtered=w.events.filter(e=>brand==="all"||e.brand===brand);
