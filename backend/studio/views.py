@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.exceptions import PermissionDenied
 from .integrations.flodesk import connection_info, verify_connection, FlodeskError
+from .integrations import meta
 from .models import Brand, AuditEntry
 from .serializers import (BrandSerializer,EventInput,EventEdit,EventSerializer,DraftSerializer,GenerateInput,
                           RevisionInput,ReviewInput,VersionInput,ExecutionSerializer,AuditSerializer)
@@ -123,4 +124,29 @@ class FlodeskCheck(NoStoreMixin,APIView):
         except FlodeskError as error:
             code = {"not_configured":409,"credentials_rejected":422,"rate_limited":429,
                     "provider_error":502,"invalid_response":502,"unavailable":503}.get(error.code,502)
+            return Response({"detail":str(error),"code":error.code},status=code)
+
+class MetaCheckThrottle(UserRateThrottle):
+    rate = "5/min"
+    scope = "meta_connection_check"
+
+class MetaConnection(NoStoreMixin,APIView):
+    def get(self,request,brand):
+        get_object_or_404(Brand.objects.filter(memberships__user=request.user),pk=brand)
+        return Response(meta.connection_info(brand))
+
+class MetaCheck(NoStoreMixin,APIView):
+    throttle_classes = [MetaCheckThrottle]
+
+    def post(self,request,brand):
+        get_object_or_404(Brand.objects.filter(memberships__user=request.user),pk=brand)
+        if not Brand.objects.filter(pk=brand,memberships__user=request.user,memberships__role="owner").exists():
+            raise PermissionDenied("Only a brand owner can test Meta credentials.")
+        if request.data != {}:
+            return Response({"detail":"No request fields accepted. Configure credentials on the server."},status=400)
+        try:
+            return Response(meta.verify_connection(brand))
+        except meta.MetaError as error:
+            code = {"not_configured":409,"invalid_config":409,"credentials_rejected":422,"account_mismatch":422,
+                    "rate_limited":429,"provider_error":502,"invalid_response":502,"unavailable":503}.get(error.code,502)
             return Response({"detail":str(error),"code":error.code},status=code)

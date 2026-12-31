@@ -15,6 +15,8 @@ urlpatterns=[
     path("api/drafts/<uuid:draft_id>/review/",views.Review.as_view()),
     path("api/drafts/<uuid:draft_id>/execute/",views.Execute.as_view()),
     path("api/brands/<slug:brand>/audit/",views.Audit.as_view()),
+    path("api/brands/<slug:brand>/meta/",views.MetaConnection.as_view()),
+    path("api/brands/<slug:brand>/meta/check/",views.MetaCheck.as_view()),
     path("api/brands/<slug:brand>/flodesk/",views.FlodeskConnection.as_view()),
     path("api/brands/<slug:brand>/flodesk/check/",views.FlodeskCheck.as_view()),
 ]

@@ -10,7 +10,7 @@
 
 ## Later integrations
 
-- **Meta:** [developer portal](https://developers.facebook.com/). Business Portfolio and Page administrator, Instagram professional profile, developer app, appropriate OAuth permissions and review as required. Verify publishing support per channel and do not assume Facebook Event creation is supported.
+- **Meta (read-only connection implemented; publishing future work):** [Setup guide](meta-setup.md). [developer portal](https://developers.facebook.com/). Business Portfolio and Page administrator, Instagram professional profile, developer app, appropriate OAuth permissions and review as required. Verify publishing support per channel and do not assume Facebook Event creation is supported.
 - **Flodesk (future capabilities):** [API docs](https://developers.flodesk.com/) and [API key setup](https://help.flodesk.com/en/articles/4477889-about-api-keys). Paid account access, a dedicated private integration API key per connected account, approved sender, templates, brand-specific opted-in segment IDs and existing workflow IDs. Documented API operations include subscriber/segment management and enrollment in existing workflows. Do not assume arbitrary broadcast creation or sending is supported; use human-approved draft handoff in Flodesk where necessary. Workflow enrollment or a segment change may start email delivery, so review the exact recipient segment, content and workflow before authorization. Registration is not marketing consent; preserve opt-outs, never auto-resubscribe. If brands share an account, keep segment/workflow mapping separate per brand.
 - **Shopify:** [developer dashboard](https://dev.shopify.com/). Himaya Garden and Celebrity Cake Studio store app credentials, minimum needed content/media scopes; verify unpublished pages and publication APIs.
 - **Google:** [Cloud console](https://console.cloud.google.com/). OAuth consent configuration; Calendar, Sheets, Analytics Data, Search Console and Business Profile access as required.
@@ -20,4 +20,4 @@
 
 Server must independently authenticate the human reviewer and record the immutable event version, draft version, destination, exact content, media, audience, schedule, timestamp and reviewer identity. Review or edit cannot be conflated with execute. Revoke pending approvals on changes, reject stale schedules, lock transitions in a transaction, record provider receipts, enforce retries/idempotency, and protect against repeated or out-of-order webhook events. AI has no write access to publication credentials. Luma-native actions outside the dashboard need operational governance; they cannot be blocked by our internal approval system.
 
-Live Flodesk credentials have not been verified yet; other entries are planning documentation. Never share credentials in chat.
+Live Flodesk and Meta credentials have not been verified yet; other entries are planning documentation. Never share credentials in chat.
