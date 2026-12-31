@@ -4,7 +4,7 @@ export type Me={username:string;brands:Brand[]};
 export type EventData={name:string;date:string;start:string;end:string;location:string;price:string;capacity:number;description:string};
 export type EventRecord=EventData&{id:string;brand:string;version:number;published_version:number|null;created_at:string;updated_at:string};
 export type Approval={id:number;version:number;event_version:number;payload_hash:string;reviewer_username:string;reviewer_role:Role;approved_at:string};
-export type Draft={id:string;event:string;event_name:string;brand:string;event_version:number;channel:string;title:string;content:string;scheduled_at:string|null;version:number;status:"pending"|"approved"|"revision"|"rejected"|"executed"|"superseded";feedback:string;approval:Approval|null};
+export type Draft={id:string;event:string;event_name:string;brand:string;event_version:number;channel:string;title:string;email_subject:string;content:string;scheduled_at:string|null;version:number;status:"pending"|"approved"|"revision"|"rejected"|"executed"|"superseded";feedback:string;approval:Approval|null};
 export type Audit={id:number;actor_username:string;action:string;object_id:string;created_at:string;details:Record<string,unknown>};
 export class ApiError extends Error{constructor(public status:number,message:string){super(message);}}
 export async function api<T>(path:string,method="GET",body?:unknown,csrf?:string):Promise<T>{

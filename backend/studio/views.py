@@ -3,6 +3,9 @@ from django.shortcuts import get_object_or_404
 from rest_framework import status, generics
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.throttling import UserRateThrottle
+from rest_framework.exceptions import PermissionDenied
+from .integrations.flodesk import connection_info, verify_connection, FlodeskError
 from .models import Brand, AuditEntry
 from .serializers import (BrandSerializer,EventInput,EventEdit,EventSerializer,DraftSerializer,GenerateInput,
                           RevisionInput,ReviewInput,VersionInput,ExecutionSerializer,AuditSerializer)
@@ -72,7 +75,7 @@ class DraftDetail(NoStoreMixin,APIView):
     def put(self,request,draft_id):
         form=RevisionInput(data=request.data);form.is_valid(raise_exception=True)
         data=form.validated_data
-        d=revise(request.user,draft_id,data["expected_version"],data["content"],data["scheduled_at"])
+        d=revise(request.user,draft_id,data["expected_version"],data["content"],data["scheduled_at"],data.get("email_subject"))
         return Response(DraftSerializer(d).data)
 
 class Review(NoStoreMixin,APIView):
@@ -96,3 +99,28 @@ class Audit(NoStoreMixin,generics.ListAPIView):
     def get(self,request,brand):
         get_object_or_404(Brand.objects.filter(memberships__user=request.user,memberships__role__in=["owner","reviewer"]),pk=brand)
         return super().get(request,brand=brand)
+
+class FlodeskCheckThrottle(UserRateThrottle):
+    rate = "5/min"
+    scope = "flodesk_connection_check"
+
+class FlodeskConnection(NoStoreMixin,APIView):
+    def get(self,request,brand):
+        get_object_or_404(Brand.objects.filter(memberships__user=request.user),pk=brand)
+        return Response(connection_info(brand))
+
+class FlodeskCheck(NoStoreMixin,APIView):
+    throttle_classes = [FlodeskCheckThrottle]
+
+    def post(self,request,brand):
+        get_object_or_404(Brand.objects.filter(memberships__user=request.user),pk=brand)
+        if not Brand.objects.filter(pk=brand,memberships__user=request.user,memberships__role="owner").exists():
+            raise PermissionDenied("Only a brand owner can test provider credentials.")
+        if request.data:
+            return Response({"detail":"No request fields accepted. Set the API key on the server."},status=400)
+        try:
+            return Response(verify_connection(brand))
+        except FlodeskError as error:
+            code = {"not_configured":409,"credentials_rejected":422,"rate_limited":429,
+                    "provider_error":502,"invalid_response":502,"unavailable":503}.get(error.code,502)
+            return Response({"detail":str(error),"code":error.code},status=code)

@@ -37,3 +37,8 @@ test("Flodesk requires new approval and unfinished legacy drafts are retired",()
  assert.equal(w.drafts[0].channel,"Flodesk");
  assert.equal(w.drafts[0].status,"Pending approval");
 });
+
+test("Flodesk remains draft-only even after human approval",()=>{
+ const w=review(seed(),"d3","Owner","Approved","",1);
+ assert.throws(()=>publish(w,"d3",1),/draft-only/);
+});

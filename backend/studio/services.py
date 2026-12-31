@@ -5,6 +5,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from .email_composer import compose_email, EmailContext
 from .models import Experience, Draft, Approval, Execution, AuditEntry, Membership
 from .permissions import membership, require_role, require_reviewer, EDITOR_ROLES, DRAFT_ROLES
 
@@ -50,7 +51,7 @@ def revoke(draft, reason):
         revoked_at=timezone.now(), revocation_reason=reason)
 
 def snapshot(event, draft):
-    return {
+    payload = {
         "brand": event.brand_id, "event_id": str(event.id), "event_version": event.version,
         "event": {"name": event.name, "date": event.date.isoformat(),
                   "start": event.start.isoformat(), "end": event.end.isoformat(),
@@ -61,6 +62,9 @@ def snapshot(event, draft):
         "title": draft.title, "content": draft.content,
         "scheduled_at": draft.scheduled_at.isoformat() if draft.scheduled_at else None,
     }
+    if draft.channel == Draft.Channel.FLODESK:
+        payload["email_subject"] = draft.email_subject
+    return payload
 
 def digest(payload):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
@@ -124,13 +128,20 @@ def generate(user,event_id,channels,expected):
             continue
         if channel == Draft.Channel.LUMA and event.published_version == event.version:
             continue
-        content = listing_content(event)
+        email_subject = ""
         if channel == Draft.Channel.FLODESK:
-            content = f"Subject: Join us for {event.name}\n\n{content}"
-        if channel != Draft.Channel.LUMA:
-            content += "\n\nReserve through the approved event listing. (Simulation only; no live URL.)"
+            email = compose_email(EmailContext(
+                event_name=event.name, brand_name=event.brand.name, description=event.description,
+                date=event.date.isoformat(), start=event.start.strftime("%H:%M"), end=event.end.strftime("%H:%M"),
+                timezone=event.brand.timezone, location=event.location, price=f"{event.price:.2f}",
+                capacity=event.capacity))
+            email_subject, content = email.subject, email.body
+        else:
+            content = listing_content(event)
+            if channel != Draft.Channel.LUMA:
+                content += "\n\nReserve through the approved event listing. (Simulation only; no live URL.)"
         d = Draft.objects.create(event=event,event_version=event.version,channel=channel,
-                                 title=f"{event.name} · {channel}",content=content,created_by=user)
+                                 title=f"{event.name} · {channel}",email_subject=email_subject,content=content,created_by=user)
         audit(user,event,"draft.generated",d.id,{"channel":channel,"version":d.version})
         result.append(d)
     if not result:
@@ -138,7 +149,7 @@ def generate(user,event_id,channels,expected):
     return result
 
 @transaction.atomic
-def revise(user,draft_id,expected,content,scheduled_at):
+def revise(user,draft_id,expected,content,scheduled_at,email_subject=None):
     event,draft = locked_draft(user,draft_id)
     require_role(membership(user,event.brand,lock=True),DRAFT_ROLES)
     verify_current(event,draft,expected)
@@ -146,6 +157,12 @@ def revise(user,draft_id,expected,content,scheduled_at):
         raise Conflict("This draft is read-only.")
     if draft.channel == Draft.Channel.LUMA and content != draft.content:
         raise ValidationError({"content":"Edit the event and regenerate its listing."})
+    if draft.channel == Draft.Channel.FLODESK:
+        if not isinstance(email_subject,str) or not email_subject.strip() or len(email_subject)>250 or "\r" in email_subject or "\n" in email_subject:
+            raise ValidationError({"email_subject":"A single-line subject of up to 250 characters is required."})
+        draft.email_subject = email_subject.strip()
+    elif email_subject is not None:
+        raise ValidationError({"email_subject":"Only Flodesk drafts have an email subject."})
     revoke(draft,"Draft revised")
     draft.content = content
     draft.scheduled_at = scheduled_at
@@ -165,6 +182,8 @@ def review(user,draft_id,expected,decision,feedback):
     if decision == "approve":
         if draft.status != Draft.Status.PENDING:
             raise Conflict("Only a pending draft can be approved.")
+        if draft.channel == Draft.Channel.FLODESK and not draft.email_subject.strip():
+            raise Conflict("Email subject required before approval.")
         payload = snapshot(event,draft)
         approval = Approval.objects.create(draft=draft,version=draft.version,event_version=event.version,
                                            payload_hash=digest(payload),payload_snapshot=payload,reviewer=user,
@@ -200,6 +219,8 @@ def execute(user,draft_id,expected):
     if actor is None:
         raise PermissionDenied("Brand access was removed.")
     require_reviewer(actor,draft.channel)
+    if draft.channel == Draft.Channel.FLODESK:
+        raise Conflict("Flodesk is draft-only. No email execution, workflow enrollment or sending is enabled.")
     if draft.status != Draft.Status.APPROVED or not approval:
         raise Conflict("Current human approval is required.")
     if (approval.version != draft.version or approval.event_version != event.version or

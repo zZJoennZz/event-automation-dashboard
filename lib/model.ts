@@ -94,6 +94,7 @@ export function publish(w:Workspace,id:string,expectedVersion:number,at=now()):W
  const d=w.drafts.find(x=>x.id===id);const e=w.events.find(x=>x.id===d?.eventId);
  if(!d||!e||d.status!=="Approved"||d.version!==expectedVersion||d.approvedVersion!==d.version||!d.approvedBy||!canReview(d.approvedBy,d.channel)||d.eventVersion!==e.version)throw Error("Execution blocked: current human approval is required.");
  if(d.scheduledAt&&Date.parse(d.scheduledAt)>Date.parse(at))throw Error("Scheduled time has not arrived.");
+ if(d.channel==="Flodesk")throw Error("Flodesk is draft-only. No email execution is enabled.");
  if(d.channel!=="Luma"&&e.publishedVersion!==e.version)throw Error("Simulate approved Luma publication for the current event version first.");
  return entry({...w,drafts:w.drafts.map(x=>x.id===id?{...x,status:"Simulated published",publishedAt:at}:x),events:w.events.map(x=>x.id===e.id&&d.channel==="Luma"?{...x,publishedVersion:x.version}:x)},d.brand,"Simulated "+d.channel+" execution: "+d.title+" (no network request)");
 }

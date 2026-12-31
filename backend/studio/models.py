@@ -80,6 +80,7 @@ class Draft(models.Model):
     event_version = models.PositiveIntegerField()
     channel = models.CharField(max_length=30, choices=Channel.choices)
     title = models.CharField(max_length=250)
+    email_subject = models.CharField(max_length=250, blank=True, default="")
     content = models.TextField(max_length=30000)
     scheduled_at = models.DateTimeField(null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
