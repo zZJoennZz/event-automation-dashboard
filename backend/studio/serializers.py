@@ -103,3 +103,27 @@ class AIEmailInput(StrictSerializer):
     expected_event_version = serializers.IntegerField(min_value=1)
     provider = serializers.ChoiceField(choices=["chatgpt","api"])
     model = serializers.RegexField(regex=r"^[A-Za-z0-9_.:-]{1,120}$",max_length=120)
+
+class PrepareInput(GenerateInput):
+    mode = serializers.ChoiceField(choices=["default","template","api"],default="default")
+
+class ChannelPreferences(StrictSerializer):
+    prompt = serializers.CharField(max_length=2000,allow_blank=True,default="")
+    negative_prompt = serializers.CharField(max_length=2000,allow_blank=True,default="")
+
+class DraftingSettingsInput(StrictSerializer):
+    expected_version = serializers.IntegerField(min_value=0)
+    default_provider = serializers.ChoiceField(choices=["chatgpt","template"])
+    model = serializers.RegexField(regex=r"^[A-Za-z0-9_.:-]{1,120}$",max_length=120,allow_blank=True)
+    brand_voice = serializers.CharField(max_length=1000,allow_blank=True)
+    audience = serializers.CharField(max_length=1000,allow_blank=True)
+    language = serializers.CharField(max_length=80)
+    length = serializers.ChoiceField(choices=["short","standard","detailed"])
+    additional_prompt = serializers.CharField(max_length=4000,allow_blank=True)
+    negative_prompt = serializers.CharField(max_length=4000,allow_blank=True)
+    channel_prompts = serializers.DictField(child=ChannelPreferences(),allow_empty=True)
+    def validate_channel_prompts(self,value):
+        from .drafting import MARKETING_CHANNELS
+        if set(value)-set(MARKETING_CHANNELS):
+            raise serializers.ValidationError("Unsupported marketing channel.")
+        return value

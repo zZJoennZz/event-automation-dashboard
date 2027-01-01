@@ -4,7 +4,7 @@ Internal event and marketing workspace for Himaya Garden, The Edible Arts Lab an
 
 The authenticated workspace uses Django REST Framework, PostgreSQL, session authentication, brand permissions and version-specific human approval. The original local sample dashboard remains at **/demo**.
 
-**No external publication is possible in this release.** Flodesk and Meta support read-only credential checks; Luma and other live integrations remain disconnected. Email generation supports templates and an opt-in local ChatGPT plan or explicitly billed API pilot; non-email execution creates a local simulation receipt. Flodesk is draft-only. Browser demo data is not imported into PostgreSQL.
+**No external publication is possible in this release.** Flodesk and Meta support read-only credential checks; Luma and other live integrations remain disconnected. Marketing generation defaults to the opt-in local ChatGPT plan, with explicit templates or separately billed API options; non-email execution creates a local simulation receipt. Flodesk is draft-only. Browser demo data is not imported into PostgreSQL.
 
 ## Quick start (native Windows installation)
 
@@ -114,9 +114,13 @@ FLODESK_LIVING_API_KEY=
 
 Do not commit your key, use a NEXT_PUBLIC variable, or enter it in the dashboard. Restart Django after changing the environment. On the authorized brand's **Email** page, an owner can click **Test connection**. It performs a read-only GET of the first segment via Flodesk's documented API, using Basic authentication. No segment details or credential values are returned to the browser. Configuration alone is not proof of a working key.
 
-Select an event and click **Generate email draft**. The backend saves a separate subject and plain-text body in PostgreSQL. Edit both, save a revision, and have an authorized human approve the current version. Approved content can be copied into Flodesk manually. The public [Flodesk API documentation](https://developers.flodesk.com/) does not document creating arbitrary broadcast campaign drafts, so drafts are stored in Experience Studio, not in Flodesk itself. No email send, subscriber write, workflow enrollment, or automatic scheduling is enabled; manual actions in Flodesk itself are outside the approval engine.
+Select an event and click **Generate drafts**. The backend saves a separate subject and plain-text body in PostgreSQL. Edit both, save a revision, and have an authorized human approve the current version. Approved content can be copied into Flodesk manually. The public [Flodesk API documentation](https://developers.flodesk.com/) does not document creating arbitrary broadcast campaign drafts, so drafts are stored in Experience Studio, not in Flodesk itself. No email send, subscriber write, workflow enrollment, or automatic scheduling is enabled; manual actions in Flodesk itself are outside the approval engine.
 
-The server-owned `EmailComposer` supports deterministic templates and authorized ChatGPT plan or explicit paid API generation. See [ChatGPT setup](docs/chatgpt-setup.md) for the local OAuth pilot, encrypted credentials, migration, account/model selection, and limitations. Generation remains draft-only.
+### Shared AI Settings
+
+In the authenticated dashboard, **AI Settings** controls brand-specific model, provider, voice, audience, output language, length, additional instructions and negative prompts, with channel-specific prompts and exclusions. ChatGPT is the default for new marketing drafts across Events, Email and Social. One generation action batches selected marketing channels into a single inference request, without requiring Meta or Flodesk credentials. The owner’s authorized ChatGPT session is reused across channels for that brand; individual requests are stateless. Luma's listing always uses event facts. There is no automatic fallback to templates or paid API, and non-owners can explicitly choose templates. Existing draft reviews and approvals are unchanged.
+
+See [ChatGPT setup](docs/chatgpt-setup.md) for the local OAuth pilot, encrypted credentials, migration, account/model selection, and limitations. Run `python backend/manage.py migrate` to apply migration 0006 before use. Generation remains draft-only.
 
 ## Meta (Facebook and Instagram)
 
@@ -125,7 +129,7 @@ See the [Meta setup guide](docs/meta-setup.md) for exact developer app, asset, p
 ## What to review
 
 1. Sign in as Odette and choose an authorized brand.
-2. Create an event; generate Luma and Flodesk marketing drafts and open Approval Center.
+2. Create an event; in AI Settings connect ChatGPT or choose Templates only; generate Luma and Flodesk marketing drafts and open Approval Center.
 3. Approve the exact Luma version and simulate execution. Open Email, generate or review a Flodesk draft, edit its subject/body and approve it. Copy approved text for manual handoff; email execution is blocked.
 4. Revise a draft or edit the event and observe approval invalidation; review again. Revoke or reject a pending action.
 5. Sign in using a reviewer, team member or agent account; confirm permissions and brand isolation.

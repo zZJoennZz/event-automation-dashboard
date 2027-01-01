@@ -242,11 +242,11 @@ def models(token):
         raise AIError("model_unavailable","No eligible ChatGPT models are available.")
     return options
 
-def infer(token, model, instructions, content, *, api_key=False):
+def infer(token, model, instructions, content, *, api_key=False, max_output_tokens=2000):
     payload={"model":model,"instructions":instructions,"input":[{"role":"user","content":content}],
              "store":False,"stream":True}
     if api_key:
-        payload["max_output_tokens"]=2000
+        payload["max_output_tokens"]=max_output_tokens
     req=Request(RESOURCE+"/responses",data=json.dumps(payload).encode(),method="POST",
                 headers={"Authorization":"Bearer "+token,"Content-Type":"application/json","Accept":"text/event-stream"})
     parts=[]; total=0; complete=False; deadline=time.monotonic()+90

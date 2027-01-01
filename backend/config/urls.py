@@ -13,6 +13,8 @@ urlpatterns=[
     path("api/brands/<slug:brand>/ai/",views.AIConfiguration.as_view()),
     path("api/brands/<slug:brand>/ai/models/",views.AIModels.as_view()),
     path("api/brands/<slug:brand>/ai/disconnect/",views.AIDisconnect.as_view()),
+    path("api/events/<uuid:event_id>/prepare/",views.PrepareDrafts.as_view()),
+    path("api/brands/<slug:brand>/drafting-settings/",views.BrandDraftingSettings.as_view()),
     path("api/events/<uuid:event_id>/generate/",views.Generate.as_view()),
     path("api/brands/<slug:brand>/drafts/",views.Drafts.as_view()),
     path("api/drafts/<uuid:draft_id>/",views.DraftDetail.as_view()),
