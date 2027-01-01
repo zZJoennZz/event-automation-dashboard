@@ -15,7 +15,7 @@ export function MarketingGenerator({brand,events,busy,mutate,channels,title}:{br
  const mode=settings?.default_provider||"chatgpt";
  const disabled=busy||!event||!chosen.length;
  async function generate(override:"default"|"template"|"api"){if(!event)return;if(override==="api"&&!confirm("Generate using the separately billed OpenAI API?"))return;await mutate("events/"+event.id+"/prepare/","POST",{expected_event_version:event.version,channels:chosen,mode:override})}
- return <Card className="space-y-4 p-5">
+ return <Card className="space-y-4 border-0 p-0 shadow-none">
   <div><h3 className="flex items-center gap-2 font-semibold"><Sparkles size={18}/> {title}</h3><p className="subtle">Default: {mode==="chatgpt"?"ChatGPT subscription":"Template"} · Uses saved AI Settings. No platform connection or publication required.</p></div>
   {mode==="chatgpt"&&<p className="text-sm rounded-lg border p-3">{owner?(info?.connected?"Your ChatGPT authorization is connected.": "Connect your personal account in AI Settings before using ChatGPT."):"Only a brand owner can use their personal ChatGPT grant. You can explicitly generate templates."}</p>}
   <label className="field">Experience<select value={id} disabled={busy} onChange={e=>setId(e.target.value)}><option value="">Select an event</option>{events.map(e=><option key={e.id} value={e.id}>{e.name} · {e.date}</option>)}</select></label>
