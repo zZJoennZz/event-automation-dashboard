@@ -8,11 +8,12 @@ from rest_framework.throttling import UserRateThrottle
 from rest_framework.exceptions import PermissionDenied
 from .integrations.flodesk import connection_info, verify_connection, FlodeskError
 from .integrations import meta, chatgpt
+from .drafting import prepare_drafts, get_settings, settings_data, save_settings
 from .permissions import membership, require_role
 from .models import Membership
 from .models import Brand, AuditEntry
 from .serializers import (BrandSerializer,EventInput,EventEdit,EventSerializer,DraftSerializer,GenerateInput,
-                          RevisionInput,ReviewInput,VersionInput,ExecutionSerializer,AuditSerializer,AIEmailInput)
+                          RevisionInput,ReviewInput,VersionInput,ExecutionSerializer,AuditSerializer,AIEmailInput,PrepareInput,DraftingSettingsInput)
 from .services import (event_queryset,draft_queryset,create_event,edit_event,archive_event,generate,revise,review,execute,generate_ai_email)
 
 class NoStoreMixin:
@@ -207,5 +208,30 @@ class AIEmail(NoStoreMixin,APIView):
         try:
             draft=generate_ai_email(request.user,event_id,args["expected_event_version"],args["provider"],args["model"])
             return Response(DraftSerializer(draft).data,status=201)
+        except chatgpt.AIError as error:
+            return ai_error_response(error)
+
+class BrandDraftingSettings(NoStoreMixin,APIView):
+    def get(self,request,brand):
+        membership(request.user,brand)
+        return Response(settings_data(get_settings(brand)))
+    def put(self,request,brand):
+        member=membership(request.user,brand)
+        require_role(member,{Membership.Role.OWNER})
+        form=DraftingSettingsInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        values=dict(form.validated_data)
+        expected=values.pop("expected_version")
+        return Response(settings_data(save_settings(request.user,brand,expected,values)))
+
+class PrepareDrafts(NoStoreMixin,APIView):
+    throttle_classes=[AIThrottle]
+    def post(self,request,event_id):
+        form=PrepareInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        args=form.validated_data
+        try:
+            drafts=prepare_drafts(request.user,event_id,args["expected_event_version"],args["channels"],args["mode"])
+            return Response(DraftSerializer(drafts,many=True).data,status=201)
         except chatgpt.AIError as error:
             return ai_error_response(error)

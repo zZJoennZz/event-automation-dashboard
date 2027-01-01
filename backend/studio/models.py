@@ -172,3 +172,18 @@ class ChatGPTConnection(models.Model):
             models.UniqueConstraint(fields=["membership","client_id"],name="unique_chatgpt_registration"),
             models.UniqueConstraint(fields=["membership"],condition=Q(active=True),name="one_active_chatgpt_connection"),
         ]
+
+class DraftingSettings(models.Model):
+    """Brand-owned prompt configuration; does not contain credentials or grants."""
+    brand = models.OneToOneField(Brand, on_delete=models.CASCADE, related_name="drafting_settings")
+    version = models.PositiveIntegerField(default=1)
+    default_provider = models.CharField(max_length=20, choices=[("chatgpt","ChatGPT"),("template","Template")], default="chatgpt")
+    model = models.CharField(max_length=120, blank=True, default="")
+    brand_voice = models.CharField(max_length=1000, blank=True, default="")
+    audience = models.CharField(max_length=1000, blank=True, default="")
+    language = models.CharField(max_length=80, default="English")
+    length = models.CharField(max_length=20, choices=[("short","Short"),("standard","Standard"),("detailed","Detailed")], default="standard")
+    additional_prompt = models.TextField(max_length=4000, blank=True, default="")
+    negative_prompt = models.TextField(max_length=4000, blank=True, default="")
+    channel_prompts = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)

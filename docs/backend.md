@@ -35,7 +35,9 @@ All paths start with /api/. JSON only for write requests; session login requires
 | GET brands/:brand/ai/ | Current owner connection flags and account label only |
 | POST brands/:brand/ai/models/ | Owner-only authorized model list (empty JSON body) |
 | POST brands/:brand/ai/disconnect/ | Owner-only local disconnect and attempted remote revocation |
-| POST events/:uuid/generate/ | expected_event_version + channels array |
+| GET, PUT brands/:brand/drafting-settings/ | Brand prompt/model/default-provider settings; PUT owner-only with expected_version and all settings fields |
+| POST events/:uuid/prepare/ | expected_event_version + channels array + optional mode (default/template/api); batched pending drafts |
+| POST events/:uuid/generate/ | Legacy explicit template generation: expected_event_version + channels array |
 | GET brands/:brand/drafts/ | List current and historical non-archived event drafts |
 | GET, PUT drafts/:uuid/ | Read/revise: expected_version, content, scheduled_at (ISO timezone-aware or null), email_subject (required for Flodesk only) |
 | POST drafts/:uuid/review/ | expected_version, decision (approve/request_revision/reject/revoke), optional feedback |
@@ -51,7 +53,7 @@ Event body: name, date (YYYY-MM-DD), start/end (same-day local times), location,
 ## Approval and execution
 
 - Event changes increment its version and supersede/revoke outstanding drafts. Archived events preserve audit/history; executed events cannot be archived.
-- Bulk draft generation remains deterministic. A separate owner-only AI email endpoint supports opt-in local ChatGPT plan usage or explicit paid API generation. One active draft per event version and channel is enforced by PostgreSQL. Rejected proposals can be regenerated; old executed/rejected/superseded history is retained.
+- The dashboard uses /prepare/ with brand settings; marketing generation defaults to ChatGPT, batches all selected new marketing channels in one inference call, and preserves deterministic Luma listings. Explicit template mode is available to drafting roles; AI modes are owner-only. Legacy /generate/ (templates) and /email-ai/ (single email) remain for API compatibility and do not consume the new settings. One active draft per event version and channel is enforced by PostgreSQL. Rejected proposals can be regenerated; old executed/rejected/superseded history is retained.
 - Approval is granted only to an authenticated human role with access to the exact brand/channel. The service records a canonical snapshot of destination, content (including Flodesk subject), schedule, event details and versions, SHA-256 digest, reviewer identity and timestamp. Snapshot and receipt are not writable through the API.
 - Revision increments draft version and revokes the old approval. Rejection, revision request and explicit revocation cannot execute. Luma listing content is derived from the event and cannot be separately changed.
 - Execution requires current draft/event version, active receipt, current matching reviewer membership generation and authority (role changes/regrant require reapproval), matching digest, permitted executor role, and due schedule. Marketing execution waits for the current Luma version. The service uses PostgreSQL row locks (event then draft) in transactions, with unique execution constraints. Concurrent requests produce one execution receipt; no external network calls are performed.
@@ -68,3 +70,5 @@ The Flodesk channel replaces the legacy email provider. Migration 0003 supersede
 Meta checks use fixed HTTPS Graph API GETs with a Page-scoped token (and optional read-only User token for the linked Instagram field), bounded responses and timeouts, no redirects and sanitized errors. A check does not prove publishing permission. The API returns no tokens. Existing approval and simulation-only execution behavior is unchanged. See [setup](meta-setup.md).
 
 See [ChatGPT setup](chatgpt-setup.md). The local authorization CLI requires owner credentials, verifies OAuth PKCE/state/nonce and signed identity, encrypts tokens, separates saved registrations and serializes refresh. Inference runs outside event locks; the service rechecks membership generation, event version, matching active connection and duplicate state before saving pending subject/body. No AI provider can approve or publish. No automatic billed fallback.
+
+Shared drafting settings are versioned per brand (migration 0006). The server checks settings version, membership generation, current event version, active connection, and duplicate-channel state after inference; a failed or stale batch writes no drafts. AI audit entries record the provider, model and settings version. Prompts are text guidance, not publication privileges. No remote publishing is introduced.
