@@ -1,12 +1,14 @@
 """The only public workflow mutation paths. No external publishing adapter is present."""
 import hashlib
 import json
+import os
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
-from .email_composer import compose_email, EmailContext
-from .models import Experience, Draft, Approval, Execution, AuditEntry, Membership
+from .email_composer import compose_email, EmailContext, AIEmailComposer
+from .integrations import chatgpt
+from .models import Experience, Draft, Approval, Execution, AuditEntry, Membership, ChatGPTConnection
 from .permissions import membership, require_role, require_reviewer, EDITOR_ROLES, DRAFT_ROLES
 
 class Conflict(APIException):
@@ -249,3 +251,52 @@ def execute(user,draft_id,expected):
         event.save(update_fields=["published_version","updated_at"])
     audit(user,event,"draft.simulated_execution",draft.id,{"version":draft.version,"receipt_id":str(receipt.id)})
     return receipt
+
+def email_context(event):
+    return EmailContext(event.name,event.brand.name,event.description,event.date.isoformat(),
+        event.start.strftime("%H:%M"),event.end.strftime("%H:%M"),event.brand.timezone,event.location,
+        f"{event.price:.2f}",event.capacity)
+
+def ensure_email_available(event):
+    if event.drafts.filter(event_version=event.version,channel=Draft.Channel.FLODESK,
+        status__in=[Draft.Status.PENDING,Draft.Status.APPROVED,Draft.Status.REVISION,Draft.Status.EXECUTED]).exists():
+        raise Conflict("An active email draft already exists for this event version. Review it or reject it before generating a new draft.")
+
+def generate_ai_email(user,event_id,expected,provider,model):
+    # No provider work until brand, owner, version and duplication checks pass.
+    # Do not hold event locks across inference. Recheck all state before saving.
+    event=get_object_or_404(event_queryset(user),pk=event_id)
+    member=membership(user,event.brand)
+    require_role(member,{Membership.Role.OWNER})
+    verify_version(event.version,expected)
+    ensure_email_available(event)
+    connection_id=None
+    if provider=="chatgpt":
+        token,connection_id=chatgpt.access_token(member)
+        if model not in {m["slug"] for m in chatgpt.models(token)}:
+            raise ValidationError({"model":"Select an available ChatGPT model."})
+        copy=AIEmailComposer(token,model).compose(email_context(event))
+    elif provider=="api":
+        key=os.environ.get("OPENAI_API_KEY","").strip()
+        configured=os.environ.get("OPENAI_EMAIL_MODEL","").strip()
+        if not key or not configured or model!=configured:
+            raise chatgpt.AIError("not_configured","The paid API provider and model are not configured.")
+        copy=AIEmailComposer(key,configured,api_key=True).compose(email_context(event))
+    else:
+        raise ValidationError({"provider":"Unsupported AI provider."})
+    with transaction.atomic():
+        event=locked_event(user,event_id)
+        current=membership(user,event.brand,lock=True)
+        require_role(current,{Membership.Role.OWNER})
+        if current.generation!=member.generation:
+            raise Conflict("Brand access changed during generation. No draft was saved.")
+        verify_version(event.version,expected)
+        ensure_email_available(event)
+        if connection_id and not ChatGPTConnection.objects.filter(pk=connection_id,membership=current,
+            membership_generation=current.generation,active=True).exclude(encrypted_credentials="").exists():
+            raise Conflict("ChatGPT connection changed during generation. No draft was saved.")
+        draft=Draft.objects.create(event=event,event_version=event.version,channel=Draft.Channel.FLODESK,
+            title=f"{event.name} · Flodesk",email_subject=copy.subject,content=copy.body,
+            generation_source=provider,created_by=user)
+        audit(user,event,"draft.generated",draft.id,{"channel":"Flodesk","version":draft.version,"provider":provider,"model":model})
+        return draft

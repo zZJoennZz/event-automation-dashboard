@@ -56,7 +56,7 @@ class DraftSerializer(serializers.ModelSerializer):
         return ApprovalSerializer(active).data if active else None
     class Meta:
         model = Draft
-        fields = ["id","event","event_name","brand","event_version","channel","title","email_subject","content","scheduled_at",
+        fields = ["id","event","event_name","brand","event_version","channel","title","generation_source","email_subject","content","scheduled_at",
                   "version","status","feedback","approval","created_at","updated_at"]
 
 class GenerateInput(StrictSerializer):
@@ -98,3 +98,8 @@ class AuditSerializer(serializers.ModelSerializer):
     class Meta:
         model = AuditEntry
         fields = ["id","brand","actor_username","action","object_id","details","created_at"]
+
+class AIEmailInput(StrictSerializer):
+    expected_event_version = serializers.IntegerField(min_value=1)
+    provider = serializers.ChoiceField(choices=["chatgpt","api"])
+    model = serializers.RegexField(regex=r"^[A-Za-z0-9_.:-]{1,120}$",max_length=120)

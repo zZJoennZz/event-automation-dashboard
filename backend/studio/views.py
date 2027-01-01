@@ -1,3 +1,4 @@
+import os
 from django.db.models import F
 from django.shortcuts import get_object_or_404
 from rest_framework import status, generics
@@ -6,11 +7,13 @@ from rest_framework.views import APIView
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.exceptions import PermissionDenied
 from .integrations.flodesk import connection_info, verify_connection, FlodeskError
-from .integrations import meta
+from .integrations import meta, chatgpt
+from .permissions import membership, require_role
+from .models import Membership
 from .models import Brand, AuditEntry
 from .serializers import (BrandSerializer,EventInput,EventEdit,EventSerializer,DraftSerializer,GenerateInput,
-                          RevisionInput,ReviewInput,VersionInput,ExecutionSerializer,AuditSerializer)
-from .services import (event_queryset,draft_queryset,create_event,edit_event,archive_event,generate,revise,review,execute)
+                          RevisionInput,ReviewInput,VersionInput,ExecutionSerializer,AuditSerializer,AIEmailInput)
+from .services import (event_queryset,draft_queryset,create_event,edit_event,archive_event,generate,revise,review,execute,generate_ai_email)
 
 class NoStoreMixin:
     def finalize_response(self,*args,**kwargs):
@@ -150,3 +153,59 @@ class MetaCheck(NoStoreMixin,APIView):
             code = {"not_configured":409,"invalid_config":409,"credentials_rejected":422,"account_mismatch":422,
                     "rate_limited":429,"provider_error":502,"invalid_response":502,"unavailable":503}.get(error.code,502)
             return Response({"detail":str(error),"code":error.code},status=code)
+
+def ai_error_response(error):
+    code={"not_configured":409,"not_connected":409,"credentials_invalid":409,"consent_required":422,
+          "unauthorized":422,"request_rejected":422,"model_unavailable":422,"rate_limited":429,
+          "unavailable":503,"invalid_response":502,"provider_error":502}.get(error.code,502)
+    return Response({"detail":str(error),"code":error.code},status=code)
+
+class AIThrottle(UserRateThrottle):
+    rate = "5/min"
+    scope = "ai_email"
+
+class AIConfiguration(NoStoreMixin,APIView):
+    def get(self,request,brand):
+        member=membership(request.user,brand)
+        owner=member.role==Membership.Role.OWNER
+        active=chatgpt.active_connection(member) if owner else None
+        return Response({"chatgpt_enabled":chatgpt.enabled(),"connected":bool(active and chatgpt.enabled()),
+            "account":active.email if active and chatgpt.enabled() else None,
+            "api_configured":bool(owner and os.environ.get("OPENAI_API_KEY") and os.environ.get("OPENAI_EMAIL_MODEL")),
+            "api_model":os.environ.get("OPENAI_EMAIL_MODEL","") if owner and os.environ.get("OPENAI_API_KEY") else ""})
+
+class AIModels(NoStoreMixin,APIView):
+    throttle_classes=[AIThrottle]
+    def post(self,request,brand):
+        member=membership(request.user,brand)
+        require_role(member,{Membership.Role.OWNER})
+        if request.data!={}:
+            return Response({"detail":"No request fields accepted."},status=400)
+        try:
+            token,_=chatgpt.access_token(member)
+            return Response({"models":chatgpt.models(token)})
+        except chatgpt.AIError as error:
+            return ai_error_response(error)
+
+class AIDisconnect(NoStoreMixin,APIView):
+    throttle_classes=[AIThrottle]
+    def post(self,request,brand):
+        member=membership(request.user,brand)
+        require_role(member,{Membership.Role.OWNER})
+        if request.data!={}:
+            return Response({"detail":"No request fields accepted."},status=400)
+        revoked=chatgpt.disconnect(member)
+        return Response({"revoked":revoked,"message":"Disconnected locally." if revoked else
+            "Disconnected locally; remote revocation could not be confirmed. Review app access in ChatGPT Settings."})
+
+class AIEmail(NoStoreMixin,APIView):
+    throttle_classes=[AIThrottle]
+    def post(self,request,event_id):
+        form=AIEmailInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        args=form.validated_data
+        try:
+            draft=generate_ai_email(request.user,event_id,args["expected_event_version"],args["provider"],args["model"])
+            return Response(DraftSerializer(draft).data,status=201)
+        except chatgpt.AIError as error:
+            return ai_error_response(error)
