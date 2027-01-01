@@ -2,9 +2,9 @@
 
 Internal event and marketing workspace for Himaya Garden, The Edible Arts Lab and Living to Create with Odette.
 
-The authenticated workspace uses Django REST Framework, PostgreSQL, session authentication, brand permissions and version-specific human approval. The original local sample dashboard remains at **/demo**.
+The authenticated workspace uses Django REST Framework, PostgreSQL, session authentication, brand permissions and version-specific human approval. The retired local sample dashboard has been removed; only authenticated workspaces are available.
 
-**No external publication is possible in this release.** Flodesk and Meta support read-only credential checks; Luma and other live integrations remain disconnected. Marketing generation defaults to the opt-in local ChatGPT plan, with explicit templates or separately billed API options; non-email execution creates a local simulation receipt. Flodesk is draft-only. Browser demo data is not imported into PostgreSQL.
+**No external publication is possible in this release.** Flodesk and Meta support read-only credential checks; Luma and other live integrations remain disconnected. Marketing generation defaults to the opt-in local ChatGPT plan, with explicit templates or separately billed API options; non-email execution creates a local simulation receipt. Flodesk is draft-only. Existing browser-only demo data is not imported into PostgreSQL.
 
 ## Quick start (native Windows installation)
 
@@ -82,7 +82,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000 and sign in. Open http://localhost:3000/demo for the independent original prototype. Next.js proxies same-origin API traffic to Django via server-only `BACKEND_URL`.
+Open http://localhost:3000 and sign in. Next.js proxies same-origin API traffic to Django via server-only `BACKEND_URL`.
 
 ## macOS/Linux equivalent
 
@@ -112,7 +112,7 @@ FLODESK_TEAL_API_KEY=
 FLODESK_LIVING_API_KEY=
 ```
 
-Do not commit your key, use a NEXT_PUBLIC variable, or enter it in the dashboard. Restart Django after changing the environment. On the authorized brand's **Email** page, an owner can click **Test connection**. It performs a read-only GET of the first segment via Flodesk's documented API, using Basic authentication. No segment details or credential values are returned to the browser. Configuration alone is not proof of a working key.
+Do not commit your key, use a NEXT_PUBLIC variable, or enter it in the dashboard. Restart Django after changing the environment. On the authorized brand's **Integrations** page, an owner can click **Test connection**. It performs a read-only GET of the first segment via Flodesk's documented API, using Basic authentication. No segment details or credential values are returned to the browser. Configuration alone is not proof of a working key.
 
 Select an event and click **Generate drafts**. The backend saves a separate subject and plain-text body in PostgreSQL. Edit both, save a revision, and have an authorized human approve the current version. Approved content can be copied into Flodesk manually. The public [Flodesk API documentation](https://developers.flodesk.com/) does not document creating arbitrary broadcast campaign drafts, so drafts are stored in Experience Studio, not in Flodesk itself. No email send, subscriber write, workflow enrollment, or automatic scheduling is enabled; manual actions in Flodesk itself are outside the approval engine.
 
@@ -124,18 +124,18 @@ See [ChatGPT setup](docs/chatgpt-setup.md) for the local OAuth pilot, encrypted 
 
 ## Meta (Facebook and Instagram)
 
-See the [Meta setup guide](docs/meta-setup.md) for exact developer app, asset, permissions, token and environment instructions. **Social** contains brand-specific Facebook/Instagram identity checks and draft review. No live posting, media uploads, ads or token exchange is enabled. No Meta database migration is required. Set the applicable per-brand `META_*_PAGE_ID` and `META_*_PAGE_ACCESS_TOKEN` and optionally both `META_*_INSTAGRAM_ACCOUNT_ID` and `META_*_USER_ACCESS_TOKEN`, then restart Django. A brand owner can test the connection; actual credentials must remain in the private environment.
+See the [Meta setup guide](docs/meta-setup.md) for exact developer app, asset, permissions, token and environment instructions. **Integrations** contains brand-specific Facebook/Instagram identity checks; **Social** is focused on preparing and reviewing copy. No live posting, media uploads, ads or token exchange is enabled. No Meta database migration is required. Set the applicable per-brand `META_*_PAGE_ID` and `META_*_PAGE_ACCESS_TOKEN` and optionally both `META_*_INSTAGRAM_ACCOUNT_ID` and `META_*_USER_ACCESS_TOKEN`, then restart Django. A brand owner can test the connection; actual credentials must remain in the private environment.
 
 ## What to review
 
 1. Sign in as Odette and choose an authorized brand.
-2. Create an event; in AI Settings connect ChatGPT or choose Templates only; generate Luma and Flodesk marketing drafts and open Approval Center.
+2. Open Experiences or use New experience from Overview. In AI Settings connect ChatGPT or choose Templates only; generate Luma and Flodesk marketing drafts and review the resulting queue in Approval center.
 3. Approve the exact Luma version and simulate execution. Open Email, generate or review a Flodesk draft, edit its subject/body and approve it. Copy approved text for manual handoff; email execution is blocked.
 4. Revise a draft or edit the event and observe approval invalidation; review again. Revoke or reject a pending action.
 5. Sign in using a reviewer, team member or agent account; confirm permissions and brand isolation.
 6. Review server Activity as an owner/reviewer.
 
-`/demo` has the richer v0.1 UI (sample guests, marketing, agents, analytics, integration checklist) but is strictly local. Never enter real secrets or guest personal data there. Those modules have not all been migrated to the authenticated workspace.
+The v0.1 demo route, browser-only data model and sample UI have been retired. The authenticated dashboard does not yet implement guest management or guest analytics. No browser data is deleted or migrated by this frontend change. The backend tests remain the source of truth for approval and permission invariants.
 
 ## Verification
 

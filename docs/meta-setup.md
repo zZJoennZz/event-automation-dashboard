@@ -1,6 +1,6 @@
 # Meta API setup — Facebook and Instagram
 
-The Social workspace supports **read-only identity verification** for an authorized brand. No posts, ads, media uploads, messages, or Facebook Events are created. The existing server approval/simulation workflow remains unchanged. A successful check means the configured identities match, not that publishing permissions were verified.
+The Integrations workspace supports **read-only identity verification** for an authorized brand. No posts, ads, media uploads, messages, or Facebook Events are created. The existing server approval/simulation workflow remains unchanged. A successful check means the configured identities match, not that publishing permissions were verified.
 
 ## 1. Prepare the Meta assets
 
@@ -42,7 +42,7 @@ META_HIMAYA_USER_ACCESS_TOKEN=
 
 Use the `META_TEAL_` or `META_LIVING_` prefix for the other brands; see `.env.example`. The App ID is reserved for future authorization flows. The optional App Secret comes from the same app's Settings > Basic and enables app-secret proof on requests. Set it if Meta requires app-secret proof. The Instagram account ID and User token are both optional; set both or leave both empty for Facebook-only checks. Keep the User token read-only, rotate it when needed, and remove it when no longer needed. There is no OAuth login, refresh, or token exchange inside the dashboard yet.
 
-Restart Django. No database migration is introduced by this Meta feature (the Flodesk migration must already be applied). Sign in as an owner, choose the brand, open **Social**, click **Test Meta connection**, and verify the displayed Page name/ID and Instagram handle/ID. No token is displayed or returned by the API. A configured but untested account is clearly distinguished from a verified account. If any configured account fails, the combined check fails; no automatic fallback to another account.
+Restart Django. No database migration is introduced by this Meta feature (the Flodesk migration must already be applied). Sign in as an owner, choose the brand, open **Integrations**, click **Test Meta connection**, and verify the displayed Page name/ID and Instagram handle/ID. No token is displayed or returned by the API. A configured but untested account is clearly distinguished from a verified account. If any configured account fails, the combined check fails; no automatic fallback to another account.
 
 ## 4. Future publishing (not enabled)
 
